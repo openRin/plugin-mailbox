@@ -34,6 +34,10 @@ const bannerDismissed = ref(false);
 
 const searchQuery = ref("");
 const filterMode = ref<"all" | "unread">("all");
+const selectMode = ref(false);
+const selectedIds = ref<number[]>([]);
+const lastSelectedId = ref<number | null>(null);
+const deletingBatch = ref(false);
 
 const formOpen = ref(false);
 const editingMailbox = ref<MailboxSummaryDTO | null>(null);
@@ -97,12 +101,20 @@ async function loadMessages(append = false) {
   }
 }
 
+function clearSelection() {
+  selectMode.value = false;
+  selectedIds.value = [];
+  lastSelectedId.value = null;
+}
+
 watch(selectedMailboxId, () => {
   activeMessage.value = null;
+  clearSelection();
   void loadMessages(false);
 });
 
 watch(filterMode, () => {
+  clearSelection();
   void loadMessages(false);
 });
 
@@ -197,7 +209,82 @@ async function copyAddress(address: string) {
 
 function clearSearch() {
   searchQuery.value = "";
+  clearSelection();
   void loadMessages(false);
+}
+
+function toggleSelectMode() {
+  if (selectMode.value) {
+    clearSelection();
+    return;
+  }
+  selectMode.value = true;
+  selectedIds.value = [];
+  lastSelectedId.value = null;
+}
+
+function toggleSelectMessage(id: number, shiftKey: boolean) {
+  if (shiftKey && lastSelectedId.value !== null) {
+    const startIdx = messages.value.findIndex((m) => m.id === lastSelectedId.value);
+    const endIdx = messages.value.findIndex((m) => m.id === id);
+    if (startIdx !== -1 && endIdx !== -1) {
+      const [from, to] = startIdx < endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
+      const next = new Set(selectedIds.value);
+      for (let i = from; i <= to; i += 1) {
+        next.add(messages.value[i]!.id);
+      }
+      selectedIds.value = [...next];
+      lastSelectedId.value = id;
+      return;
+    }
+  }
+  const next = new Set(selectedIds.value);
+  if (next.has(id)) {
+    next.delete(id);
+  } else {
+    next.add(id);
+  }
+  selectedIds.value = [...next];
+  lastSelectedId.value = id;
+}
+
+function toggleSelectAll() {
+  if (
+    messages.value.length > 0 &&
+    messages.value.every((m) => selectedIds.value.includes(m.id))
+  ) {
+    selectedIds.value = [];
+    lastSelectedId.value = null;
+    return;
+  }
+  selectedIds.value = messages.value.map((m) => m.id);
+}
+
+async function batchDeleteSelected() {
+  const ids = [...selectedIds.value];
+  if (ids.length === 0 || deletingBatch.value) return;
+  const ok = await confirmDialog({
+    title: t("batchDeleteTitle", { count: ids.length }),
+    description: t("deleteMessageDesc"),
+    confirmLabel: t("batchDelete"),
+    cancelLabel: t("cancel"),
+    tone: "danger",
+  });
+  if (!ok) return;
+  deletingBatch.value = true;
+  try {
+    const res = await mailboxApi.batchDeleteMessages(ids);
+    toast.success(t("batchDeleted", { count: res.deletedCount }));
+    if (activeMessage.value && ids.includes(activeMessage.value.id)) {
+      activeMessage.value = null;
+    }
+    clearSelection();
+    await Promise.all([loadMailboxes(true), loadMessages(false)]);
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : "Failed");
+  } finally {
+    deletingBatch.value = false;
+  }
 }
 
 function openCreateDialog() {
@@ -308,6 +395,9 @@ async function deleteMailbox(mb: MailboxSummaryDTO) {
         :total-messages="totalMessages"
         :active-message-id="activeMessage?.id ?? null"
         :loading="loadingMessages"
+        :select-mode="selectMode"
+        :selected-ids="selectedIds"
+        :deleting-batch="deletingBatch"
         @search="loadMessages(false)"
         @clear-search="clearSearch"
         @refresh="loadMessages(false)"
@@ -317,6 +407,10 @@ async function deleteMailbox(mb: MailboxSummaryDTO) {
         @toggle-read="toggleRowRead"
         @delete-message="deleteMessageById"
         @load-more="loadMessages(true)"
+        @toggle-select-mode="toggleSelectMode"
+        @toggle-select-message="toggleSelectMessage"
+        @toggle-select-all="toggleSelectAll"
+        @batch-delete="batchDeleteSelected"
       />
 
       <EmailDetailPanel

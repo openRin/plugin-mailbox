@@ -259,13 +259,23 @@ export async function cleanupAttachmentsR2ByMessage(
   env: Record<string, unknown>,
   messageId: number,
 ): Promise<void> {
+  return cleanupAttachmentsR2ByMessages(db, env, [messageId]);
+}
+
+export async function cleanupAttachmentsR2ByMessages(
+  db: RinD1Database,
+  env: Record<string, unknown>,
+  messageIds: readonly number[],
+): Promise<void> {
+  if (messageIds.length === 0) return;
   const r2 = resolveOptionalR2(env);
   if (!r2) return;
+  const placeholders = messageIds.map(() => "?").join(", ");
   const res = await db
     .prepare(
-      "SELECT storage_key FROM plugin_mailbox_attachments WHERE message_id = ? AND storage_key != ''",
+      `SELECT storage_key FROM plugin_mailbox_attachments WHERE message_id IN (${placeholders}) AND storage_key != ''`,
     )
-    .bind(messageId)
+    .bind(...messageIds)
     .all<{ storage_key: string }>();
   const keys = (res.results ?? []).map((r) => r.storage_key).filter(Boolean);
   if (keys.length > 0) {

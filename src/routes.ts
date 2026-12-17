@@ -4,6 +4,7 @@ import {
   buildContentDisposition,
   cleanupAttachmentsR2ByMailbox,
   cleanupAttachmentsR2ByMessage,
+  cleanupAttachmentsR2ByMessages,
   isSafeInlineContentType,
   loadAttachmentBinary,
   readMessageAttachments,
@@ -39,6 +40,14 @@ const UpdateMailboxSchema = v.object({
 
 const UpdateMessageSchema = v.object({
   isRead: v.boolean(),
+});
+
+const BatchDeleteMessagesSchema = v.object({
+  ids: v.pipe(
+    v.array(v.pipe(v.number(), v.integer(), v.minValue(1))),
+    v.minLength(1),
+    v.maxLength(200),
+  ),
 });
 
 interface MailboxRow {
@@ -450,6 +459,27 @@ export function createMailboxRoutes(
       .first<{ id: number; is_read: number }>();
     if (!updated) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
     return c.json({ ok: true, isRead: updated.is_read === 1 });
+  });
+
+  app.post("/messages/batch-delete", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const parsed = v.safeParse(BatchDeleteMessagesSchema, body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: "VALIDATION_ERROR", message: parsed.issues[0]?.message ?? "Invalid payload" } },
+        400,
+      );
+    }
+    const uniqueIds = [...new Set(parsed.output.ids)];
+    const db = getDb();
+    const env = (c.env ?? {}) as Record<string, unknown>;
+    await cleanupAttachmentsR2ByMessages(db, env, uniqueIds);
+    const placeholders = uniqueIds.map(() => "?").join(", ");
+    const removed = await db
+      .prepare(`DELETE FROM plugin_mailbox_messages WHERE id IN (${placeholders}) RETURNING id`)
+      .bind(...uniqueIds)
+      .all<{ id: number }>();
+    return c.json({ ok: true, deletedCount: (removed.results ?? []).length });
   });
 
   app.delete("/messages/:id", async (c) => {

@@ -105,6 +105,12 @@ export const mailboxApi = {
   deleteMessage: (id: number) =>
     requestJson<{ ok: boolean }>(`/messages/${id}`, { method: "DELETE" }),
 
+  batchDeleteMessages: (ids: number[]) =>
+    requestJson<{ ok: boolean; deletedCount: number }>("/messages/batch-delete", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    }),
+
   getAttachmentUrl: (
     messageId: number,
     attachmentId: number,

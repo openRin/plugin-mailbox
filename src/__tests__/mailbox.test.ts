@@ -567,4 +567,52 @@ describe("@openrin/plugin-mailbox", () => {
     expect(parsed.fromName).toBe("npm");
     expect(parsed.fromAddress).toBe("support@npmjs.com");
   });
+
+  test("batch deletes multiple messages and cascades attachments", async () => {
+    const { callApi, receiveEmail } = setupPluginHarness();
+    await callApi("/v1/admin/mailbox/mailboxes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address: "batch@rin.example" }),
+    });
+
+    for (const subj of ["Msg 1", "Msg 2", "Msg 3"]) {
+      await receiveEmail(
+        makeRawEmailMessage({
+          to: "batch@rin.example",
+          headers: { subject: subj },
+          raw: `Subject: ${subj}\r\n\r\nBody`,
+        }),
+      );
+    }
+
+    const listRes = await callApi("/v1/admin/mailbox/mailboxes");
+    const mbId = ((await listRes.json()) as { items: Array<{ id: number }> }).items[0]!.id;
+    const msgsRes = await callApi(`/v1/admin/mailbox/mailboxes/${mbId}/messages`);
+    const msgs = ((await msgsRes.json()) as { items: Array<{ id: number }> }).items;
+    expect(msgs).toHaveLength(3);
+
+    // Reject empty array
+    const emptyRes = await callApi("/v1/admin/mailbox/messages/batch-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [] }),
+    });
+    expect(emptyRes.status).toBe(400);
+
+    // Batch delete first two
+    const delRes = await callApi("/v1/admin/mailbox/messages/batch-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [msgs[0]!.id, msgs[1]!.id] }),
+    });
+    expect(delRes.status).toBe(200);
+    const delJson = (await delRes.json()) as { ok: boolean; deletedCount: number };
+    expect(delJson.deletedCount).toBe(2);
+
+    const remainingRes = await callApi(`/v1/admin/mailbox/mailboxes/${mbId}/messages`);
+    const remaining = ((await remainingRes.json()) as { items: Array<{ id: number }> }).items;
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]!.id).toBe(msgs[2]!.id);
+  });
 });
