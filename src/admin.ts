@@ -4,6 +4,22 @@ import { MAILBOX_MESSAGES } from "./i18n.ts";
 import "./mailbox.less";
 import { setMailboxLocaleSource } from "./use-mailbox-i18n.ts";
 
+function flattenMessages(
+  obj: Record<string, unknown>,
+  prefix = "",
+  out: Record<string, string> = {},
+): Record<string, string> {
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (typeof v === "string") {
+      out[key] = v;
+    } else if (v && typeof v === "object" && !Array.isArray(v)) {
+      flattenMessages(v as Record<string, unknown>, key, out);
+    }
+  }
+  return out;
+}
+
 export const mailboxAdminPlugin = defineAdminPlugin({
   id: "mailbox",
   inject: ["admin"],
@@ -11,7 +27,7 @@ export const mailboxAdminPlugin = defineAdminPlugin({
     const admin = ctx.require("admin");
     setMailboxLocaleSource(admin.locale);
     for (const [locale, messages] of Object.entries(MAILBOX_MESSAGES)) {
-      ctx.onDispose(admin.addMessages(locale, messages));
+      ctx.onDispose(admin.addMessages(locale, flattenMessages(messages as Record<string, unknown>)));
     }
     ctx.onDispose(
       admin.addRoute({
