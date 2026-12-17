@@ -161,13 +161,16 @@ const filterOptions = computed(() => [
           </div>
 
           <div class="mailbox-row-meta">
-            <Paperclip v-if="msg.hasAttachments" :size="12" />
-            <span class="mailbox-row-time">{{ formatSmartDate(msg.receivedAt, locale) }}</span>
+            <span class="mailbox-row-meta-idle">
+              <Paperclip v-if="msg.hasAttachments" :size="12" />
+              <span class="mailbox-row-time">{{ formatSmartDate(msg.receivedAt, locale) }}</span>
+            </span>
             <div class="mailbox-row-actions" @click.stop>
               <RinButton
                 type="button"
                 size="sm"
                 variant="ghost"
+                class="mailbox-row-action-btn"
                 :title="msg.isRead ? t('markUnread') : t('markRead')"
                 @click="emit('toggleRead', msg)"
               >
@@ -178,6 +181,7 @@ const filterOptions = computed(() => [
                 type="button"
                 size="sm"
                 variant="ghost"
+                class="mailbox-row-action-btn"
                 :title="t('deleteMessage')"
                 @click="emit('deleteMessage', msg.id)"
               >

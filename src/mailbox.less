@@ -455,13 +455,17 @@
 
   &:hover {
     background: color-mix(in srgb, var(--rin-surface-muted) 45%, transparent);
+  }
 
+  &:hover,
+  &:focus-within {
     .mailbox-row-actions {
-      display: inline-flex;
+      opacity: 1;
+      pointer-events: auto;
     }
 
-    .mailbox-row-time {
-      display: none;
+    .mailbox-row-meta-idle {
+      opacity: 0;
     }
   }
 
@@ -477,6 +481,8 @@
   justify-content: space-between;
   gap: 0.5rem;
   min-width: 0;
+  height: 22px;
+  position: relative;
 }
 
 .mailbox-message-sender-wrap {
@@ -534,11 +540,20 @@
 }
 
 .mailbox-row-meta {
+  position: relative;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  color: var(--rin-text-muted);
+}
+
+.mailbox-row-meta-idle {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  flex-shrink: 0;
-  color: var(--rin-text-muted);
+  transition: opacity var(--rin-motion-fast);
 }
 
 .mailbox-row-time {
@@ -548,9 +563,23 @@
 }
 
 .mailbox-row-actions {
-  display: none;
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
   align-items: center;
   gap: 0.125rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--rin-motion-fast);
+}
+
+.mailbox-row-action-btn {
+  height: 22px;
+  min-height: 22px;
+  width: 24px;
+  padding: 0;
 }
 
 /* Flat Empty States (zero dashed borders, zero shadows) */
@@ -1066,11 +1095,13 @@
     display: inline-flex;
   }
 
-  .mailbox-message-row:hover .mailbox-row-actions {
+  .mailbox-message-row:hover .mailbox-row-actions,
+  .mailbox-message-row:focus-within .mailbox-row-actions {
     display: none;
   }
 
-  .mailbox-message-row:hover .mailbox-row-time {
-    display: inline;
+  .mailbox-message-row:hover .mailbox-row-meta-idle,
+  .mailbox-message-row:focus-within .mailbox-row-meta-idle {
+    opacity: 1;
   }
 }
