@@ -213,14 +213,19 @@ const formattedHeaders = computed(() =>
               {{ getSenderInitial(props.message.fromName, props.message.fromAddress) }}
             </span>
             <RinColumn :gap="0" style="min-width: 0">
-              <RinRow :gap="1" align="center" wrap>
-                <span class="rin-text" data-size="sm" data-weight="semibold">
+              <div class="mailbox-detail-sender-row">
+                <span class="rin-text mailbox-detail-sender-name" data-size="sm" data-weight="semibold">
                   {{ props.message.fromName || props.message.fromAddress }}
                 </span>
-                <span v-if="props.message.fromName" class="rin-text" data-size="xs" data-tone="muted">
+                <span
+                  v-if="props.message.fromName"
+                  class="rin-text mailbox-detail-sender-addr"
+                  data-size="xs"
+                  data-tone="muted"
+                >
                   &lt;{{ props.message.fromAddress }}&gt;
                 </span>
-              </RinRow>
+              </div>
               <span class="rin-text" data-size="xs" data-tone="muted">
                 {{ t("to") }}: {{ props.message.toAddress }}
               </span>

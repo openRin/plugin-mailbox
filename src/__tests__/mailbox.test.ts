@@ -551,4 +551,20 @@ describe("@openrin/plugin-mailbox", () => {
     expect(dlRes.headers.get("Content-Disposition")).toContain("filename*=UTF-8''%E6%B5%8B%E8%AF%95.pdf");
     expect(await dlRes.text()).toBe("%PDF-1.4\n");
   });
+
+  test("prefers From header over SMTP envelope VERP bounce address", async () => {
+    const sesMsg = makeRawEmailMessage({
+      from: "010101a284d424ef-715cd748-d45a-4d2f-8352-42797612b4e7-000000@us-west-2.amazonses.com",
+      to: "i@xeu.life",
+      headers: {
+        from: "npm <support@npmjs.com>",
+        subject: "Successfully published @openrin/ui@1.0.1-alpha8",
+      },
+      raw: "Subject: Published\r\n\r\nHi xeu!",
+    });
+
+    const parsed = await parseInboundEmail(sesMsg);
+    expect(parsed.fromName).toBe("npm");
+    expect(parsed.fromAddress).toBe("support@npmjs.com");
+  });
 });

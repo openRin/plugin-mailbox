@@ -229,7 +229,11 @@ export function buildEmailSnippet(textBody: string, htmlBody: string): string {
 
 export async function parseInboundEmail(message: InboundEmailMessage): Promise<ParsedInboundEmail> {
   const fromHeader = parseAddressHeader(message.headers.get("from") || message.from);
-  const fromAddress = normalizeEmailAddress(message.from) || fromHeader.address || message.from;
+  const fromAddress =
+    normalizeEmailAddress(fromHeader.address) ||
+    normalizeEmailAddress(message.from) ||
+    fromHeader.address ||
+    message.from;
   const toAddress = normalizeEmailAddress(message.to) || message.to;
   const subject = decodeRfc2047(message.headers.get("subject") ?? "").trim();
   const messageId = (message.headers.get("message-id") ?? "").trim();

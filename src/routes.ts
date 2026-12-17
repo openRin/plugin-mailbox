@@ -9,7 +9,7 @@ import {
   readMessageAttachments,
 } from "./attachments.ts";
 import { ensureMailboxTables } from "./migrations.ts";
-import { normalizeEmailAddress } from "./mime-decode.ts";
+import { normalizeEmailAddress, parseAddressHeader } from "./mime-decode.ts";
 import { checkEmailRoutingStatus, readInboundTelemetry } from "./routing-check.ts";
 import {
   MAILBOX_COLOR_IDS,
@@ -154,14 +154,26 @@ function toMessageDetailDto(
   row: MessageRow,
   attachments: MailboxAttachmentDTO[],
 ): MailboxMessageDetailDTO {
+  const headers = safeJson<Record<string, string>>(row.headers_json, {});
+  const dto = toMessageListDto(row);
+  if (headers.from) {
+    const parsedFrom = parseAddressHeader(headers.from);
+    const cleanAddr = normalizeEmailAddress(parsedFrom.address);
+    if (cleanAddr) {
+      dto.fromAddress = cleanAddr;
+    }
+    if (!dto.fromName && parsedFrom.name) {
+      dto.fromName = parsedFrom.name;
+    }
+  }
   return {
-    ...toMessageListDto(row),
+    ...dto,
     messageId: row.message_id ?? "",
     cc: safeJson<string[]>(row.cc_json, []),
     replyTo: row.reply_to ?? "",
     textBody: row.text_body ?? "",
     htmlBody: row.html_body ?? "",
-    headers: safeJson<Record<string, string>>(row.headers_json, {}),
+    headers,
     attachments,
   };
 }
