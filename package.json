@@ -1,0 +1,33 @@
+{
+  "name": "@openrin/plugin-mailbox",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/server.ts",
+  "types": "./src/server.ts",
+  "exports": {
+    ".": "./src/server.ts",
+    "./admin": "./src/admin.ts",
+    "./migrations": "./src/migrations.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "peerDependencies": {
+    "@openrin/contracts": "^1.0.1-alpha6",
+    "@openrin/markdown": "^1.0.1-alpha6",
+    "@openrin/ui": "^1.0.1-alpha6",
+    "lucide-vue-next": "^1.0.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@openrin/contracts": "^1.0.1-alpha6",
+    "@openrin/markdown": "^1.0.1-alpha6",
+    "@openrin/ui": "^1.0.1-alpha6",
+    "@types/bun": "latest",
+    "lucide-vue-next": "^1.0.0",
+    "typescript": "^5.8.3",
+    "vue": "^3.5.13"
+  }
+}
