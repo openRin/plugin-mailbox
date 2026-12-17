@@ -1,8 +1,19 @@
 <script setup lang="ts">
 import { RinButton, RinCheckbox, RinColumn, RinDialog, RinInput, RinRow, toast } from "@openrin/ui";
+import { Ban } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import { mailboxApi } from "./api.ts";
-import type { MailboxSummaryDTO } from "./types.ts";
+import {
+  getMailboxInitial,
+  MAILBOX_COLOR_OPTIONS,
+  MAILBOX_LUCIDE_ICONS,
+} from "./mailbox-icons.ts";
+import {
+  MAILBOX_ICON_IDS,
+  type MailboxColorId,
+  type MailboxIconId,
+  type MailboxSummaryDTO,
+} from "./types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{
@@ -19,6 +30,8 @@ const emit = defineEmits<{
 const { t } = useMailboxI18n();
 const address = ref("");
 const label = ref("");
+const icon = ref<MailboxIconId>("");
+const color = ref<MailboxColorId>("neutral");
 const enabled = ref(true);
 const saving = ref(false);
 
@@ -27,6 +40,12 @@ const dialogTitle = computed(() => (isEdit.value ? t("editMailbox") : t("newMail
 const addressPlaceholder = computed(() =>
   props.suggestedDomain ? `contact@${props.suggestedDomain}` : t("addressPlaceholder"),
 );
+const previewInitial = computed(() =>
+  getMailboxInitial(address.value || addressPlaceholder.value, label.value),
+);
+const lucideIconEntries = Object.entries(MAILBOX_LUCIDE_ICONS) as Array<
+  [Exclude<MailboxIconId, "" | "letter">, (typeof MAILBOX_LUCIDE_ICONS)["user"]]
+>;
 
 watch(
   () => [props.open, props.editing] as const,
@@ -34,10 +53,19 @@ watch(
     if (!isOpen) return;
     address.value = editing?.address ?? "";
     label.value = editing?.label ?? "";
+    icon.value = editing?.icon ?? "";
+    color.value = editing?.color || "neutral";
     enabled.value = editing ? editing.enabled : true;
   },
   { immediate: true },
 );
+
+function selectIcon(next: MailboxIconId) {
+  icon.value = next;
+  if (next && !color.value) {
+    color.value = "neutral";
+  }
+}
 
 function applyDomainSuggestion() {
   if (!props.suggestedDomain || isEdit.value) return;
@@ -48,15 +76,20 @@ function applyDomainSuggestion() {
 async function submit() {
   if (saving.value || (!isEdit.value && !address.value.trim())) return;
   saving.value = true;
+  const effectiveColor: MailboxColorId = icon.value ? color.value || "neutral" : "";
   try {
     const res = isEdit.value
       ? await mailboxApi.updateMailbox(props.editing!.id, {
           label: label.value.trim(),
+          icon: icon.value,
+          color: effectiveColor,
           enabled: enabled.value,
         })
       : await mailboxApi.createMailbox({
           address: address.value.trim(),
           label: label.value.trim(),
+          icon: icon.value,
+          color: effectiveColor,
           enabled: enabled.value,
         });
     toast.success(t("saved"));
@@ -68,6 +101,8 @@ async function submit() {
     saving.value = false;
   }
 }
+
+void MAILBOX_ICON_IDS;
 </script>
 
 <template>
@@ -105,6 +140,58 @@ async function submit() {
           :label="t('labelField')"
           :placeholder="t('labelPlaceholder')"
         />
+
+        <RinColumn :gap="2">
+          <span class="rin-text" data-size="xs" data-weight="medium">{{ t("iconField") }}</span>
+          <div class="mailbox-icon-grid">
+            <button
+              type="button"
+              class="mailbox-icon-option mailbox-icon-option-text"
+              :data-selected="icon === '' ? 'true' : undefined"
+              @click="selectIcon('')"
+            >
+              <Ban :size="13" />
+              <span>{{ t("iconNone") }}</span>
+            </button>
+            <button
+              type="button"
+              class="mailbox-icon-option mailbox-icon-option-text"
+              :data-selected="icon === 'letter' ? 'true' : undefined"
+              @click="selectIcon('letter')"
+            >
+              <span class="mailbox-account-initial">{{ previewInitial }}</span>
+              <span>{{ t("iconLetter") }}</span>
+            </button>
+            <button
+              v-for="[iconId, IconComp] in lucideIconEntries"
+              :key="iconId"
+              type="button"
+              class="mailbox-icon-option"
+              :title="iconId"
+              :aria-label="iconId"
+              :data-selected="icon === iconId ? 'true' : undefined"
+              @click="selectIcon(iconId)"
+            >
+              <component :is="IconComp" :size="15" />
+            </button>
+          </div>
+        </RinColumn>
+
+        <RinColumn v-if="icon !== ''" :gap="2">
+          <span class="rin-text" data-size="xs" data-weight="medium">{{ t("colorField") }}</span>
+          <div class="mailbox-color-row">
+            <button
+              v-for="opt in MAILBOX_COLOR_OPTIONS"
+              :key="opt.id"
+              type="button"
+              class="mailbox-color-swatch"
+              :aria-label="opt.id"
+              :data-selected="color === opt.id ? 'true' : undefined"
+              :style="{ '--swatch': opt.swatch }"
+              @click="color = opt.id"
+            />
+          </div>
+        </RinColumn>
 
         <RinCheckbox v-model="enabled" :label="t('enabledField')" />
 

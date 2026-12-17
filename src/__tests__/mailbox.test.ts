@@ -9,6 +9,8 @@ import type {
 } from "@openrin/plugin-kernel/server";
 import { decodeRfc2047, normalizeEmailAddress } from "../mime-decode.ts";
 import { parseInboundEmail } from "../mime-parser.ts";
+import { ensureMailboxTables } from "../migrations.ts";
+import { createMailboxRoutes } from "../routes.ts";
 import mailboxServerPlugin from "../server.ts";
 
 function createTestD1(sqlite: Database): RinD1Database {
@@ -203,9 +205,10 @@ describe("@openrin/plugin-mailbox", () => {
     expect(parsed.htmlBody).toContain("<p>Hello <b>World</b></p>");
     expect(parsed.htmlBody).not.toContain("<script>");
     expect(parsed.htmlBody).not.toContain("onerror");
-    expect(parsed.attachments).toEqual([
-      { filename: "invoice.pdf", contentType: "application/pdf", size: 9 },
+    expect(parsed.attachments).toMatchObject([
+      { filename: "invoice.pdf", contentType: "application/pdf", size: 9, disposition: "attachment" },
     ]);
+    expect(new TextDecoder().decode(parsed.attachments[0]!.bytes)).toBe("%PDF-1.4\n");
   });
 
   test("rejects inbound email without enabled mailbox, enforces admin-only API, and supports 2-panel workflow", async () => {
@@ -287,5 +290,265 @@ describe("@openrin/plugin-mailbox", () => {
       method: "DELETE",
     });
     expect(delRes.status).toBe(200);
+  });
+
+  test("supports custom mailbox icons/colors, v1->v3 DB upgrade, and routing diagnostics", async () => {
+    const sqlite = new Database(":memory:");
+    sqlite.exec("PRAGMA foreign_keys = ON;");
+    // Simulate a v1 database without icon/color/meta/attachments
+    sqlite.exec(`
+      CREATE TABLE plugin_mailbox_mailboxes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        address TEXT NOT NULL UNIQUE,
+        label TEXT DEFAULT '' NOT NULL,
+        enabled INTEGER DEFAULT 1 NOT NULL,
+        created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+        updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
+      );
+      CREATE TABLE plugin_mailbox_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        mailbox_id INTEGER NOT NULL REFERENCES plugin_mailbox_mailboxes(id) ON DELETE CASCADE,
+        message_id TEXT DEFAULT '' NOT NULL,
+        from_address TEXT NOT NULL,
+        from_name TEXT DEFAULT '' NOT NULL,
+        to_address TEXT NOT NULL,
+        cc_json TEXT DEFAULT '[]' NOT NULL,
+        reply_to TEXT DEFAULT '' NOT NULL,
+        subject TEXT DEFAULT '' NOT NULL,
+        snippet TEXT DEFAULT '' NOT NULL,
+        text_body TEXT DEFAULT '' NOT NULL,
+        html_body TEXT DEFAULT '' NOT NULL,
+        headers_json TEXT DEFAULT '{}' NOT NULL,
+        attachments_json TEXT DEFAULT '[]' NOT NULL,
+        raw_size INTEGER DEFAULT 0 NOT NULL,
+        is_read INTEGER DEFAULT 0 NOT NULL,
+        received_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
+      );
+      INSERT INTO plugin_mailbox_mailboxes (address, label, enabled) VALUES ('legacy@xeu.life', 'Legacy', 1);
+    `);
+
+    const db = createTestD1(sqlite);
+    await ensureMailboxTables(db);
+
+    let dohRecords = ["mail.other.com"];
+    let cfRules: Array<{ enabled: boolean; actions: Array<{ type: string; value: string[] }> }> = [];
+    const mockFetch: typeof fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("cloudflare-dns.com")) {
+        return new Response(
+          JSON.stringify({ Answer: dohRecords.map((r) => ({ type: 15, data: `10 ${r}.` })) }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/zones?name=")) {
+        return new Response(JSON.stringify({ success: true, result: [{ id: "zone-1" }] }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith("/email/routing")) {
+        return new Response(JSON.stringify({ success: true, result: { enabled: true } }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith("/email/routing/rules")) {
+        return new Response(JSON.stringify({ success: true, result: cfRules }), { status: 200 });
+      }
+      return new Response("Not found", { status: 404 });
+    }) as typeof fetch;
+
+    const app = new Router<{ Variables: { user?: { role: string } | null } }>();
+    app.use("*", async (c, next) => {
+      c.set("user", { role: "admin" });
+      await next();
+    });
+    app.route("/v1/admin/mailbox", createMailboxRoutes(() => db, { fetchFn: mockFetch }) as never);
+
+    // 1. Legacy mailbox upgraded with empty icon/color
+    const listRes = await app.fetch(new Request("https://rin.example/v1/admin/mailbox/mailboxes"), {});
+    const listJson = (await listRes.json()) as {
+      items: Array<{ id: number; icon: string; color: string }>;
+    };
+    expect(listJson.items[0]?.icon).toBe("");
+    expect(listJson.items[0]?.color).toBe("");
+
+    // 2. Create with custom icon/color, reject invalid icon
+    const badRes = await app.fetch(
+      new Request("https://rin.example/v1/admin/mailbox/mailboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: "bad@xeu.life", icon: "not-an-icon" }),
+      }),
+      {},
+    );
+    expect(badRes.status).toBe(400);
+
+    const customRes = await app.fetch(
+      new Request("https://rin.example/v1/admin/mailbox/mailboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: "vip@xeu.life", icon: "star", color: "amber" }),
+      }),
+      {},
+    );
+    expect(customRes.status).toBe(201);
+    const customJson = (await customRes.json()) as { item: { id: number; icon: string; color: string } };
+    expect(customJson.item.icon).toBe("star");
+    expect(customJson.item.color).toBe("amber");
+
+    // 3. Diagnostics: mx_missing when non-Cloudflare MX
+    let diag = (await (
+      await app.fetch(new Request("https://rin.example/v1/admin/mailbox/routing-status"), {})
+    ).json()) as { state: string; workerTargets: string[] };
+    expect(diag.state).toBe("mx_missing");
+
+    // 4. Diagnostics: no_worker_rule when CF_API_TOKEN present & no worker rules
+    dohRecords = ["route1.mx.cloudflare.net"];
+    diag = (await (
+      await app.fetch(new Request("https://rin.example/v1/admin/mailbox/routing-status"), {
+        CF_API_TOKEN: "tok",
+      })
+    ).json()) as { state: string; workerTargets: string[] };
+    expect(diag.state).toBe("no_worker_rule");
+
+    // 5. Diagnostics: unverified when MX is Cloudflare & worker rule exists, but 0 inbound emails received
+    cfRules = [{ enabled: true, actions: [{ type: "worker", value: ["rin-next"] }] }];
+    diag = (await (
+      await app.fetch(new Request("https://rin.example/v1/admin/mailbox/routing-status"), {
+        CF_API_TOKEN: "tok",
+      })
+    ).json()) as { state: string; workerTargets: string[] };
+    expect(diag.state).toBe("unverified");
+    expect(diag.workerTargets).toEqual(["rin-next"]);
+
+    // 6. Diagnostics: connected after inbound email telemetry is recorded
+    await db
+      .prepare(
+        "INSERT INTO plugin_mailbox_meta (key, value) VALUES ('total_inbound_count', '1'), ('last_inbound_at', '2026-12-17T16:00:00Z'), ('last_inbound_status', 'accepted')",
+      )
+      .run();
+    diag = (await (
+      await app.fetch(new Request("https://rin.example/v1/admin/mailbox/routing-status"), {
+        CF_API_TOKEN: "tok",
+      })
+    ).json()) as { state: string; workerTargets: string[] };
+    expect(diag.state).toBe("connected");
+
+    // 7. Diagnostics: no_enabled_mailbox when all paused
+    await app.fetch(
+      new Request(`https://rin.example/v1/admin/mailbox/mailboxes/${listJson.items[0]!.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: false }),
+      }),
+      {},
+    );
+    await app.fetch(
+      new Request(`https://rin.example/v1/admin/mailbox/mailboxes/${customJson.item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: false }),
+      }),
+      {},
+    );
+    diag = (await (
+      await app.fetch(new Request("https://rin.example/v1/admin/mailbox/routing-status"), {})
+    ).json()) as { state: string; workerTargets: string[] };
+    expect(diag.state).toBe("no_enabled_mailbox");
+  });
+
+  test("stores, serves, previews, and cleans up D1 & R2 attachments including inline cid images", async () => {
+    const { callApi, receiveEmail } = setupPluginHarness();
+    await callApi("/v1/admin/mailbox/mailboxes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address: "att@rin.example" }),
+    });
+
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const pngBase64 = btoa(String.fromCharCode(...pngBytes));
+    const rawEmail = [
+      "From: Sender <sender@example.com>",
+      "To: att@rin.example",
+      "Subject: Attachments & Inline Image",
+      'Content-Type: multipart/mixed; boundary="mix"',
+      "",
+      "--mix",
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      '<p>See inline: <img src="cid:logo-1" /></p>',
+      "--mix",
+      'Content-Type: image/png; name="logo.png"',
+      "Content-Disposition: inline; filename=\"logo.png\"",
+      "Content-ID: <logo-1>",
+      "Content-Transfer-Encoding: base64",
+      "",
+      pngBase64,
+      "--mix",
+      "Content-Type: application/pdf",
+      "Content-Disposition: attachment; filename*=UTF-8''%E6%B5%8B%E8%AF%95.pdf",
+      "Content-Transfer-Encoding: base64",
+      "",
+      "JVBERi0xLjQK",
+      "--mix--",
+    ].join("\r\n");
+
+    await receiveEmail(
+      makeRawEmailMessage({
+        to: "att@rin.example",
+        headers: { subject: "Attachments & Inline Image" },
+        raw: rawEmail,
+      }),
+    );
+
+    // Routing telemetry records accepted inbound email
+    const mbListJson = (await (await callApi("/v1/admin/mailbox/mailboxes")).json()) as {
+      items: Array<{ id: number }>;
+      telemetry: { hasReceivedAny: boolean; lastInboundStatus: string };
+    };
+    expect(mbListJson.telemetry.hasReceivedAny).toBe(true);
+    expect(mbListJson.telemetry.lastInboundStatus).toBe("accepted");
+
+    const mbId = mbListJson.items[0]!.id;
+    const msgsRes = await callApi(`/v1/admin/mailbox/mailboxes/${mbId}/messages`);
+    const msgId = ((await msgsRes.json()) as { items: Array<{ id: number }> }).items[0]!.id;
+
+    const detailRes = await callApi(`/v1/admin/mailbox/messages/${msgId}`);
+    const detailJson = (await detailRes.json()) as {
+      item: {
+        attachments: Array<{
+          id: number;
+          filename: string;
+          contentType: string;
+          contentId?: string;
+          disposition: string;
+          downloadable: boolean;
+          isImage: boolean;
+        }>;
+      };
+    };
+    expect(detailJson.item.attachments).toHaveLength(2);
+    const [imgAtt, pdfAtt] = detailJson.item.attachments;
+    expect(imgAtt!.isImage).toBe(true);
+    expect(imgAtt!.downloadable).toBe(true);
+    expect(imgAtt!.contentId).toBe("logo-1");
+    expect(imgAtt!.disposition).toBe("inline");
+    expect(pdfAtt!.filename).toBe("测试.pdf");
+    expect(pdfAtt!.isImage).toBe(false);
+    expect(pdfAtt!.downloadable).toBe(true);
+
+    // Inline image endpoint
+    const inlineRes = await callApi(`/v1/admin/mailbox/messages/${msgId}/attachments/${imgAtt!.id}?inline=1`);
+    expect(inlineRes.status).toBe(200);
+    expect(inlineRes.headers.get("Content-Type")).toBe("image/png");
+    expect(inlineRes.headers.get("Content-Disposition")?.startsWith("inline;")).toBe(true);
+    expect(inlineRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(inlineRes.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
+    expect(new Uint8Array(await inlineRes.arrayBuffer())).toEqual(pngBytes);
+
+    // Download PDF endpoint
+    const dlRes = await callApi(`/v1/admin/mailbox/messages/${msgId}/attachments/${pdfAtt!.id}?download=1`);
+    expect(dlRes.status).toBe(200);
+    expect(dlRes.headers.get("Content-Disposition")).toContain("filename*=UTF-8''%E6%B5%8B%E8%AF%95.pdf");
+    expect(await dlRes.text()).toBe("%PDF-1.4\n");
   });
 });

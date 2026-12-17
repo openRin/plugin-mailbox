@@ -1,7 +1,9 @@
 import { defineServerPlugin } from "@openrin/plugin-kernel/server";
+import { saveMessageAttachments } from "./attachments.ts";
 import { ensureMailboxTables, MAILBOX_MIGRATIONS } from "./migrations.ts";
 import { normalizeEmailAddress } from "./mime-decode.ts";
 import { parseInboundEmail } from "./mime-parser.ts";
+import { recordInboundTelemetry } from "./routing-check.ts";
 import { createMailboxRoutes } from "./routes.ts";
 
 export const mailboxServerPlugin = defineServerPlugin({
@@ -11,7 +13,12 @@ export const mailboxServerPlugin = defineServerPlugin({
   defaultEnabled: true,
   inject: ["db", "router", "email"],
   migrations: MAILBOX_MIGRATIONS,
-  ownedTables: ["plugin_mailbox_mailboxes", "plugin_mailbox_messages"],
+  ownedTables: [
+    "plugin_mailbox_mailboxes",
+    "plugin_mailbox_messages",
+    "plugin_mailbox_meta",
+    "plugin_mailbox_attachments",
+  ],
   apply(ctx) {
     const dbService = ctx.require("db");
     const router = ctx.require("router");
@@ -20,10 +27,18 @@ export const mailboxServerPlugin = defineServerPlugin({
     ctx.onDispose(router.route("/v1/admin/mailbox", createMailboxRoutes(() => dbService.raw) as never));
 
     ctx.onDispose(
-      email.register("mailbox:receive", async ({ db, message }) => {
+      email.register("mailbox:receive", async ({ db, env, message }) => {
         await ensureMailboxTables(db);
+        const nowIso = new Date().toISOString();
         const recipient = normalizeEmailAddress(message.to);
+        const domain = recipient.split("@")[1] ?? "";
         if (!recipient) {
+          await recordInboundTelemetry(db, {
+            to: message.to,
+            domain: "",
+            status: "rejected_invalid",
+            nowIso,
+          }).catch(() => {});
           message.setReject("Invalid recipient address");
           return;
         }
@@ -31,20 +46,41 @@ export const mailboxServerPlugin = defineServerPlugin({
           .prepare("SELECT id, enabled FROM plugin_mailbox_mailboxes WHERE address = ? LIMIT 1")
           .bind(recipient)
           .first<{ id: number; enabled: number }>();
-        if (!mailbox || mailbox.enabled !== 1) {
+        if (!mailbox) {
+          await recordInboundTelemetry(db, {
+            to: recipient,
+            domain,
+            status: "rejected_unknown",
+            nowIso,
+          }).catch(() => {});
+          message.setReject("Mailbox does not exist or is disabled");
+          return;
+        }
+        if (mailbox.enabled !== 1) {
+          await recordInboundTelemetry(db, {
+            to: recipient,
+            domain,
+            status: "rejected_disabled",
+            nowIso,
+          }).catch(() => {});
           message.setReject("Mailbox does not exist or is disabled");
           return;
         }
 
         const parsed = await parseInboundEmail(message);
-        const nowIso = new Date().toISOString();
-        await db
+        const attachmentMeta = parsed.attachments.map((att) => ({
+          filename: att.filename,
+          contentType: att.contentType,
+          size: att.size,
+        }));
+        const inserted = await db
           .prepare(
             `INSERT INTO plugin_mailbox_messages (
               mailbox_id, message_id, from_address, from_name, to_address,
               cc_json, reply_to, subject, snippet, text_body, html_body,
               headers_json, attachments_json, raw_size, is_read, received_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+            RETURNING id`,
           )
           .bind(
             mailbox.id,
@@ -59,11 +95,27 @@ export const mailboxServerPlugin = defineServerPlugin({
             parsed.textBody,
             parsed.htmlBody,
             JSON.stringify(parsed.headers),
-            JSON.stringify(parsed.attachments),
+            JSON.stringify(attachmentMeta),
             parsed.rawSize,
             nowIso,
           )
-          .run();
+          .first<{ id: number }>();
+
+        if (inserted?.id && parsed.attachments.length > 0) {
+          await saveMessageAttachments(
+            db,
+            (env ?? {}) as Record<string, unknown>,
+            inserted.id,
+            parsed.attachments,
+          );
+        }
+
+        await recordInboundTelemetry(db, {
+          to: recipient,
+          domain,
+          status: "accepted",
+          nowIso,
+        }).catch(() => {});
       }),
     );
   },

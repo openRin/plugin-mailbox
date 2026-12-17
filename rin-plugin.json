@@ -3,21 +3,21 @@
   "id": "mailbox",
   "kind": "plugin",
   "name": "Mailbox",
-  "description": "Cloudflare Email Routing receiver and admin-only two-panel inbox browser",
+  "description": "Cloudflare Email Routing receiver and admin-only three-panel flat inbox browser",
   "version": "1.0.0",
   "author": "openRin",
   "i18n": {
     "zh-CN": {
       "name": "邮箱收件箱",
-      "description": "接入 Cloudflare Email Routing 邮件接收器，提供仅管理员可用的双栏邮箱与邮件预览"
+      "description": "接入 Cloudflare Email Routing 邮件接收器，提供仅管理员可用的三栏扁平化邮箱与附件预览"
     },
     "zh-TW": {
       "name": "信箱收件匣",
-      "description": "接入 Cloudflare Email Routing 郵件接收器，提供僅管理員可用的雙欄信箱與郵件預覽"
+      "description": "接入 Cloudflare Email Routing 郵件接收器，提供僅管理員可用的三欄扁平化信箱與附件預覽"
     },
     "ja": {
       "name": "メールボックス",
-      "description": "Cloudflare Email Routing 受信対応の管理者専用 2 ペイン受信トレイ"
+      "description": "Cloudflare Email Routing 受信対応の管理者専用 3 ペイン受信トレイ"
     }
   },
   "defaultEnabled": true,

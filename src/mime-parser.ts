@@ -10,13 +10,20 @@ import {
   parseAddressList,
 } from "./mime-decode.ts";
 
-const MAX_PARSE_BYTES = 8 * 1024 * 1024;
+const MAX_PARSE_BYTES = 10 * 1024 * 1024;
 const MAX_MULTIPART_DEPTH = 8;
+const MAX_ATTACHMENTS = 24;
 
 export interface ParsedAttachmentMeta {
   filename: string;
   contentType: string;
   size: number;
+}
+
+export interface ParsedAttachment extends ParsedAttachmentMeta {
+  contentId: string;
+  disposition: "attachment" | "inline";
+  bytes: Uint8Array;
 }
 
 export interface ParsedInboundEmail {
@@ -31,14 +38,14 @@ export interface ParsedInboundEmail {
   textBody: string;
   htmlBody: string;
   headers: Record<string, string>;
-  attachments: ParsedAttachmentMeta[];
+  attachments: ParsedAttachment[];
   rawSize: number;
 }
 
 interface MimePartAccumulator {
   textBodies: string[];
   htmlBodies: string[];
-  attachments: ParsedAttachmentMeta[];
+  attachments: ParsedAttachment[];
 }
 
 function parseHeadersBlock(rawHeaders: string): Map<string, string> {
@@ -58,6 +65,48 @@ function extractHeaderParam(headerValue: string, paramName: string): string {
   const re = new RegExp(`(?:^|;)\\s*${paramName}\\s*=\\s*(?:"([^"]*)"|([^;\\s]*))`, "i");
   const match = headerValue.match(re);
   return (match?.[1] ?? match?.[2] ?? "").trim();
+}
+
+function decodeRfc2231Param(raw: string): string {
+  const trimmed = raw.trim().replace(/^["']|["']$/g, "");
+  const parts = trimmed.match(/^([^']*)'[^']*'(.*)$/);
+  if (!parts) return "";
+  const charset = parts[1] || "utf-8";
+  const encoded = parts[2] ?? "";
+  try {
+    const bytes: number[] = [];
+    for (let i = 0; i < encoded.length; i += 1) {
+      if (encoded[i] === "%" && i + 2 < encoded.length) {
+        const hex = encoded.slice(i + 1, i + 3);
+        if (/^[0-9a-fA-F]{2}$/.test(hex)) {
+          bytes.push(Number.parseInt(hex, 16));
+          i += 2;
+          continue;
+        }
+      }
+      bytes.push(encoded.charCodeAt(i) & 0xff);
+    }
+    return decodeBytesWithCharset(new Uint8Array(bytes), charset);
+  } catch {
+    return encoded;
+  }
+}
+
+function extractFilename(dispositionRaw: string, contentTypeRaw: string): string {
+  const extDisp = extractHeaderParam(dispositionRaw, "filename\\*");
+  if (extDisp) {
+    const decoded = decodeRfc2231Param(extDisp);
+    if (decoded) return decoded;
+  }
+  const extCt = extractHeaderParam(contentTypeRaw, "name\\*");
+  if (extCt) {
+    const decoded = decodeRfc2231Param(extCt);
+    if (decoded) return decoded;
+  }
+  return decodeRfc2047(
+    extractHeaderParam(dispositionRaw, "filename") ||
+      extractHeaderParam(contentTypeRaw, "name"),
+  );
 }
 
 function splitHeaderAndBody(rawText: string): { rawHeaders: string; body: string } {
@@ -106,18 +155,30 @@ function walkMimeEntity(
     return;
   }
 
-  const filename = decodeRfc2047(
-    extractHeaderParam(dispositionRaw, "filename") ||
-      extractHeaderParam(contentTypeRaw, "name"),
-  );
+  const filename = extractFilename(dispositionRaw, contentTypeRaw);
+  const contentId = (headers.get("content-id") ?? "").trim().replace(/^<|>$/g, "");
+  const effectiveDisposition: "attachment" | "inline" =
+    disposition === "inline" || (Boolean(contentId) && disposition !== "attachment")
+      ? "inline"
+      : "attachment";
   const bytes = decodeBodyBytes(body, transferEncoding);
 
-  if (disposition === "attachment" || (filename && mimeType !== "text/plain" && mimeType !== "text/html")) {
-    acc.attachments.push({
-      filename: filename || "attachment",
-      contentType: mimeType,
-      size: bytes.byteLength,
-    });
+  if (
+    disposition === "attachment" ||
+    disposition === "inline" ||
+    (filename && mimeType !== "text/plain" && mimeType !== "text/html") ||
+    (contentId && mimeType !== "text/plain" && mimeType !== "text/html")
+  ) {
+    if (acc.attachments.length < MAX_ATTACHMENTS) {
+      acc.attachments.push({
+        filename: filename || (contentId ? `inline-${acc.attachments.length + 1}` : "attachment"),
+        contentType: mimeType,
+        contentId,
+        disposition: effectiveDisposition,
+        size: bytes.byteLength,
+        bytes,
+      });
+    }
     return;
   }
 
@@ -126,11 +187,14 @@ function walkMimeEntity(
     acc.textBodies.push(decodeBytesWithCharset(bytes, charset));
   } else if (mimeType === "text/html") {
     acc.htmlBodies.push(decodeBytesWithCharset(bytes, charset));
-  } else {
+  } else if (acc.attachments.length < MAX_ATTACHMENTS) {
     acc.attachments.push({
       filename: filename || `part-${acc.attachments.length + 1}`,
       contentType: mimeType,
+      contentId,
+      disposition: effectiveDisposition,
       size: bytes.byteLength,
+      bytes,
     });
   }
 }

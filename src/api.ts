@@ -1,6 +1,10 @@
 import type {
+  MailboxColorId,
+  MailboxIconId,
+  MailboxInboundTelemetryDTO,
   MailboxMessageDetailDTO,
   MailboxMessageListItemDTO,
+  MailboxRoutingStatusDTO,
   MailboxSummaryDTO,
 } from "./types.ts";
 
@@ -32,15 +36,35 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
 
 export const mailboxApi = {
   listMailboxes: () =>
-    requestJson<{ items: MailboxSummaryDTO[]; suggestedDomain: string | null }>("/mailboxes"),
+    requestJson<{
+      items: MailboxSummaryDTO[];
+      suggestedDomain: string | null;
+      telemetry?: MailboxInboundTelemetryDTO;
+    }>("/mailboxes"),
 
-  createMailbox: (payload: { address: string; label?: string; enabled?: boolean }) =>
+  getRoutingStatus: () => requestJson<MailboxRoutingStatusDTO>("/routing-status"),
+
+  createMailbox: (payload: {
+    address: string;
+    label?: string;
+    icon?: MailboxIconId;
+    color?: MailboxColorId;
+    enabled?: boolean;
+  }) =>
     requestJson<{ item: MailboxSummaryDTO }>("/mailboxes", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
-  updateMailbox: (id: number, payload: { label?: string; enabled?: boolean }) =>
+  updateMailbox: (
+    id: number,
+    payload: {
+      label?: string;
+      icon?: MailboxIconId;
+      color?: MailboxColorId;
+      enabled?: boolean;
+    },
+  ) =>
     requestJson<{ item: MailboxSummaryDTO }>(`/mailboxes/${id}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
@@ -80,4 +104,33 @@ export const mailboxApi = {
 
   deleteMessage: (id: number) =>
     requestJson<{ ok: boolean }>(`/messages/${id}`, { method: "DELETE" }),
+
+  getAttachmentUrl: (
+    messageId: number,
+    attachmentId: number,
+    mode: "download" | "inline" = "download",
+  ): string => `${BASE}/messages/${messageId}/attachments/${attachmentId}?${mode}=1`,
+
+  fetchAttachmentDataUrl: async (
+    messageId: number,
+    attachmentId: number,
+    contentType: string,
+  ): Promise<string | null> => {
+    try {
+      const res = await fetch(`${BASE}/messages/${messageId}/attachments/${attachmentId}?inline=1`, {
+        credentials: "include",
+        cache: "force-cache",
+      });
+      if (!res.ok) return null;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const chunkSize = 8192;
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        bin += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunkSize, bytes.length)));
+      }
+      return `data:${contentType};base64,${btoa(bin)}`;
+    } catch {
+      return null;
+    }
+  },
 };

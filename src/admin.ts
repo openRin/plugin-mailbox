@@ -34,7 +34,7 @@ export const mailboxAdminPlugin = defineAdminPlugin({
         path: "/mailbox",
         name: "mailbox",
         component: () => import("./MailboxPage.vue"),
-        meta: { titleKey: "plugin.mailbox.nav", adminOnly: true, skeleton: "list" },
+        meta: { titleKey: "plugin.mailbox.nav", adminOnly: true, wide: true, flush: true, skeleton: "list" },
       }),
     );
     ctx.onDispose(
