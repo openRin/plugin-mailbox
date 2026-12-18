@@ -112,11 +112,11 @@ plugin-mailbox/
 RIN_PLUGINS="openRin/plugin-mailbox#main"
 ```
 
-2. 部署后前往 **Cloudflare Dashboard -> Email -> Email Routing -> Routing Rules**，将指定地址或 Catch-All 规则设置为 **Send to a Worker** 并指向你的 Rin Worker。
+2. 部署后前往 **Cloudflare Dashboard -> Email -> Email Routing -> Routing Rules**，将指定地址或 Catch-All 规则设置为 **Send to a Worker** 并指向你的 Rin Worker（例如将 `contact@blog.example.com` 路由到 Worker `my-rin-blog`）。
 3. 可选环境变量：
    - `CF_API_TOKEN`（含 Zone Read + Email Routing Rules Read 权限）与 `CF_ZONE_ID`：开启后台路由状态中的 Cloudflare API 精确规则检测。
    - 绑定 R2 存储桶（如 `MEDIA_BUCKET`）可将附件存储上限从 700 KB 提升至 8 MB。
-4. 进入管理后台「系统 -> 邮箱收件箱」（`/mailbox`）创建至少一个启用状态的邮箱地址即可开始收信。
+4. 进入管理后台「系统 -> 邮箱收件箱」（`/admin/mailbox`，例如 `https://blog.example.com/admin/mailbox`），创建至少一个启用状态的邮箱地址（如 `contact@blog.example.com`）即可开始收信。
 
 ### 本地开发与测试
 

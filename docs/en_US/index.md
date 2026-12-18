@@ -112,11 +112,11 @@ Defined in `src/migrations.ts` (`0001_init_mailbox.sql`, `0002_mailbox_icon_and_
 RIN_PLUGINS="openRin/plugin-mailbox#main"
 ```
 
-2. In **Cloudflare Dashboard -> Email -> Email Routing -> Routing Rules**, route target addresses (or Catch-All) using **Send to a Worker** pointed at your Rin Worker.
+2. In **Cloudflare Dashboard -> Email -> Email Routing -> Routing Rules**, route target addresses (or Catch-All) using **Send to a Worker** pointed at your Rin Worker (for example, route `contact@blog.example.com` to Worker `my-rin-blog`).
 3. Optional configuration:
    - `CF_API_TOKEN` (Zone Read + Email Routing Rules Read) and `CF_ZONE_ID` to enable Cloudflare API rule verification in the diagnostics panel.
    - An R2 binding (such as `MEDIA_BUCKET`) to raise attachment storage from 700 KB (D1) to 8 MB (R2).
-4. Open **Admin -> System -> Mailbox** (`/mailbox`) and create at least one enabled mailbox.
+4. Open **Admin -> System -> Mailbox** (`/admin/mailbox`, e.g. `https://blog.example.com/admin/mailbox`) and create at least one enabled mailbox (such as `contact@blog.example.com`) to start receiving mail.
 
 ### Local Verification
 
