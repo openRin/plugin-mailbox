@@ -93,6 +93,7 @@ export function useMailboxPage() {
 
   const selection = useMessageSelection({
     messages,
+    totalMessages,
     activeMessage,
     reloadAfterDelete: async () => {
       await Promise.all([loadMailboxes(true), loadMessages(false)]);

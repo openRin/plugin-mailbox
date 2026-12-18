@@ -1,17 +1,22 @@
 import { confirmDialog, toast } from "@openrin/ui";
-import { ref, type Ref } from "vue";
+import { onUnmounted, ref, type Ref } from "vue";
 import { mailboxApi } from "./api.ts";
 import type { MailboxMessageDetailDTO, MailboxMessageListItemDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
+const CLIENT_BATCH_DELETE_CHUNK = 1000;
+const QUEUED_REFRESH_DELAY_MS = 1800;
+
 interface UseMessageSelectionOptions {
   messages: Ref<MailboxMessageListItemDTO[]>;
+  totalMessages?: Ref<number>;
   activeMessage: Ref<MailboxMessageDetailDTO | null>;
   reloadAfterDelete: () => Promise<void>;
 }
 
 export function useMessageSelection({
   messages,
+  totalMessages,
   activeMessage,
   reloadAfterDelete,
 }: UseMessageSelectionOptions) {
@@ -21,6 +26,24 @@ export function useMessageSelection({
   const selectedIds = ref<number[]>([]);
   const lastSelectedId = ref<number | null>(null);
   const deletingBatch = ref(false);
+  let queuedRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function cancelQueuedRefresh() {
+    if (queuedRefreshTimer !== null) {
+      clearTimeout(queuedRefreshTimer);
+      queuedRefreshTimer = null;
+    }
+  }
+
+  function scheduleQueuedRefresh() {
+    cancelQueuedRefresh();
+    queuedRefreshTimer = setTimeout(() => {
+      queuedRefreshTimer = null;
+      void reloadAfterDelete();
+    }, QUEUED_REFRESH_DELAY_MS);
+  }
+
+  onUnmounted(cancelQueuedRefresh);
 
   function clearSelection() {
     selectMode.value = false;
@@ -87,15 +110,60 @@ export function useMessageSelection({
     });
     if (!ok) return;
     deletingBatch.value = true;
+    const processedIds: number[] = [];
+    let totalDeleted = 0;
+    let totalQueued = 0;
+    let usedQueue = false;
     try {
-      const res = await mailboxApi.batchDeleteMessages(ids);
-      toast.success(t("batchDeleted", { count: res.deletedCount }));
-      if (activeMessage.value && ids.includes(activeMessage.value.id)) {
+      for (let i = 0; i < ids.length; i += CLIENT_BATCH_DELETE_CHUNK) {
+        const chunk = ids.slice(i, i + CLIENT_BATCH_DELETE_CHUNK);
+        const res = await mailboxApi.batchDeleteMessages(chunk);
+        processedIds.push(...chunk);
+        if (res.mode === "queue") {
+          usedQueue = true;
+          totalQueued += res.queuedCount ?? chunk.length;
+        } else {
+          totalDeleted += res.deletedCount;
+        }
+      }
+
+      const removedSet = new Set(processedIds);
+      if (activeMessage.value && removedSet.has(activeMessage.value.id)) {
         activeMessage.value = null;
       }
-      clearSelection();
-      await reloadAfterDelete();
+
+      if (usedQueue) {
+        const removedVisibleCount = messages.value.filter((m) => removedSet.has(m.id)).length;
+        messages.value = messages.value.filter((m) => !removedSet.has(m.id));
+        if (totalMessages) {
+          totalMessages.value = Math.max(0, totalMessages.value - removedVisibleCount);
+        }
+        clearSelection();
+        toast.success(t("batchDeleteQueued", { count: totalQueued + totalDeleted }));
+        scheduleQueuedRefresh();
+      } else {
+        clearSelection();
+        toast.success(t("batchDeleted", { count: totalDeleted }));
+        await reloadAfterDelete();
+      }
     } catch (err) {
+      if (processedIds.length > 0) {
+        const removedSet = new Set(processedIds);
+        const removedVisibleCount = messages.value.filter((m) => removedSet.has(m.id)).length;
+        messages.value = messages.value.filter((m) => !removedSet.has(m.id));
+        if (totalMessages) {
+          totalMessages.value = Math.max(0, totalMessages.value - removedVisibleCount);
+        }
+        if (activeMessage.value && removedSet.has(activeMessage.value.id)) {
+          activeMessage.value = null;
+        }
+        selectedIds.value = selectedIds.value.filter((id) => !removedSet.has(id));
+        if (usedQueue) {
+          scheduleQueuedRefresh();
+        } else {
+          void reloadAfterDelete();
+        }
+      }
       toast.error(err instanceof Error ? err.message : "Failed");
     } finally {
       deletingBatch.value = false;

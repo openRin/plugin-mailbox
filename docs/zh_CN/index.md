@@ -18,6 +18,7 @@ plugin-mailbox/
     ├── migrations.ts                # 3 个版本化 D1 迁移及幂等自愈函数 ensureMailboxTables
     ├── server/
     │   ├── routes.ts                # 邮箱、邮件、附件与路由诊断全部管理员 HTTP 路由
+    │   ├── batch-delete.ts          # D1/R2 分块批量删除与 TASK_QUEUE 后台卸载辅助函数
     │   ├── mime-parser.ts           # Workers 原生 MIME 多部分解析、cid 关联与 HTML 清洗
     │   ├── mime-decode.ts           # RFC-2047/RFC-2231 头部解码、Base64/Quoted-Printable 与邮箱规范化
     │   ├── attachments.ts           # R2/D1 双后端附件读写、安全内联预览与级联清理
@@ -42,7 +43,7 @@ plugin-mailbox/
   - 绑定了 R2 时，体积 `<= 8 MB`（`MAX_R2_ATTACHMENT_BYTES`）写入 R2，键名为 `mailbox/att/<messageId>/<idx>-<filename>`；
   - 未绑定 R2 或 R2 写入失败时，体积 `<= 700 KB`（`MAX_D1_ATTACHMENT_BYTES`）以 Base64 存入 `plugin_mailbox_attachments.content_base64`。
 - **安全下载与内联头**：`GET /messages/:id/attachments/:attId` 始终附加 `X-Content-Type-Options: nosniff`、`Content-Security-Policy: default-src 'none'; sandbox` 与 `Cache-Control: private, max-age=300`；仅当 `?inline=1` 且 MIME 位于安全图片/PDF 白名单时使用 `inline` 处置方式。
-- **级联清理**：删除单封邮件、批量删除或删除整个邮箱时，同步删除对应 R2 附件对象。
+- **级联清理**：删除单封邮件、批量删除或删除整个邮箱时，按 D1 参数上限（每批 `<= 80`）与 R2 批量删除上限（每批 `<= 500`）自动分块清理对应 R2 附件对象。
 
 ## 清单与能力声明
 
@@ -57,9 +58,9 @@ plugin-mailbox/
 | `migrations` | `./src/migrations.ts` |
 | `ownedTables` | `["plugin_mailbox_mailboxes", "plugin_mailbox_messages", "plugin_mailbox_meta", "plugin_mailbox_attachments"]` |
 | `serverCapabilities.routes` | `["/v1/admin/mailbox"]` |
-| `serverCapabilities.services` | `["email"]` |
+| `serverCapabilities.services` | `["email", "queue"]` |
 
-服务端依赖声明：`inject: ["db", "router", "email"]`。
+服务端依赖声明：`inject: { required: ["db", "router", "email"], optional: ["queue"] }`。
 
 ## HTTP API 与 Email Handler 契约
 
@@ -90,7 +91,7 @@ plugin-mailbox/
 | `GET /api/v1/admin/mailbox/messages/:id` | 获取邮件详情与附件清单；默认自动标记已读（传入 `?markRead=0` 可保持未读）。 |
 | `GET /api/v1/admin/mailbox/messages/:id/attachments/:attId` | 下载附件二进制；传入 `?inline=1` 可安全内联预览图片或 PDF。 |
 | `PATCH /api/v1/admin/mailbox/messages/:id` | 更新单封邮件已读状态（`{ isRead: boolean }`）。 |
-| `POST /api/v1/admin/mailbox/messages/batch-delete` | 批量删除最多 200 封邮件（`{ ids: number[] }`）并清理 R2 附件。 |
+| `POST /api/v1/admin/mailbox/messages/batch-delete` | 批量删除最多 1000 封邮件（`{ ids: number[] }`）并分块清理 R2 附件；`<= 80` 封（或未绑定 `TASK_QUEUE`）同步执行返回 `200`，超过 80 封且已绑定 `TASK_QUEUE` 时按 80 封分片投递 `mailbox:batch-delete` 队列任务并返回 `202`。 |
 | `DELETE /api/v1/admin/mailbox/messages/:id` | 删除单封邮件并清理 R2 附件。 |
 
 ## 数据库表与迁移

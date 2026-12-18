@@ -1,6 +1,9 @@
 import type { RinD1Database } from "@openrin/contracts";
 import {
   bytesToBase64,
+  chunkArray,
+  D1_IN_CLAUSE_CHUNK_SIZE,
+  deleteR2KeysChunked,
   isImageContentType,
   MAX_D1_ATTACHMENT_BYTES,
   MAX_R2_ATTACHMENT_BYTES,
@@ -194,17 +197,20 @@ export async function cleanupAttachmentsR2ByMessages(
   if (messageIds.length === 0) return;
   const r2 = resolveOptionalR2(env);
   if (!r2) return;
-  const placeholders = messageIds.map(() => "?").join(", ");
-  const res = await db
-    .prepare(
-      `SELECT storage_key FROM plugin_mailbox_attachments WHERE message_id IN (${placeholders}) AND storage_key != ''`,
-    )
-    .bind(...messageIds)
-    .all<{ storage_key: string }>();
-  const keys = (res.results ?? []).map((r) => r.storage_key).filter(Boolean);
-  if (keys.length > 0) {
-    await r2.delete(keys).catch(() => {});
+  const keys: string[] = [];
+  for (const idChunk of chunkArray(messageIds, D1_IN_CLAUSE_CHUNK_SIZE)) {
+    const placeholders = idChunk.map(() => "?").join(", ");
+    const res = await db
+      .prepare(
+        `SELECT storage_key FROM plugin_mailbox_attachments WHERE message_id IN (${placeholders}) AND storage_key != ''`,
+      )
+      .bind(...idChunk)
+      .all<{ storage_key: string }>();
+    for (const row of res.results ?? []) {
+      if (row.storage_key) keys.push(row.storage_key);
+    }
   }
+  await deleteR2KeysChunked(r2, keys);
 }
 
 export async function cleanupAttachmentsR2ByMailbox(
@@ -224,7 +230,5 @@ export async function cleanupAttachmentsR2ByMailbox(
     .bind(mailboxId)
     .all<{ storage_key: string }>();
   const keys = (res.results ?? []).map((r) => r.storage_key).filter(Boolean);
-  if (keys.length > 0) {
-    await r2.delete(keys).catch(() => {});
-  }
+  await deleteR2KeysChunked(r2, keys);
 }

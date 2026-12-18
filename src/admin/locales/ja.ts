@@ -62,6 +62,7 @@ export const MAILBOX_JA = {
   batchDelete: "削除",
   batchDeleteTitle: "選択した {{count}} 件のメールを削除しますか？",
   batchDeleted: "{{count}} 件のメールを削除しました",
+  batchDeleteQueued: "{{count}} 件のメール削除をバックグラウンドキューに登録しました",
   from: "送信者",
   to: "宛先",
   cc: "Cc",

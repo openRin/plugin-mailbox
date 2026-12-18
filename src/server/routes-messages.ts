@@ -1,13 +1,21 @@
 import { type RinD1Database, v } from "@openrin/contracts";
 import type { Router } from "@openrin/contracts/router";
+import type { QueueService } from "@openrin/plugin-kernel/server";
 import {
   buildContentDisposition,
   cleanupAttachmentsR2ByMessage,
-  cleanupAttachmentsR2ByMessages,
   isSafeInlineContentType,
   loadAttachmentBinary,
   readMessageAttachments,
 } from "./attachments.ts";
+import {
+  chunkArray,
+  deleteMessagesChunked,
+  hasTaskQueueBinding,
+  MAILBOX_BATCH_DELETE_TASK,
+  MAX_BATCH_DELETE_IDS,
+  SYNC_BATCH_DELETE_LIMIT,
+} from "./batch-delete.ts";
 import {
   type MessageRow,
   parseId,
@@ -23,11 +31,15 @@ const BatchDeleteMessagesSchema = v.object({
   ids: v.pipe(
     v.array(v.pipe(v.number(), v.integer(), v.minValue(1))),
     v.minLength(1),
-    v.maxLength(200),
+    v.maxLength(MAX_BATCH_DELETE_IDS),
   ),
 });
 
-export function registerMessageRoutes(app: Router, getDb: () => RinD1Database): void {
+export function registerMessageRoutes(
+  app: Router,
+  getDb: () => RinD1Database,
+  getQueue?: () => QueueService | undefined,
+): void {
   app.get("/mailboxes/:id/messages", async (c) => {
     const mailboxId = parseId(c.req.param("id"));
     if (!mailboxId) {
@@ -156,13 +168,28 @@ export function registerMessageRoutes(app: Router, getDb: () => RinD1Database): 
     const uniqueIds = [...new Set(parsed.output.ids)];
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    await cleanupAttachmentsR2ByMessages(db, env, uniqueIds);
-    const placeholders = uniqueIds.map(() => "?").join(", ");
-    const removed = await db
-      .prepare(`DELETE FROM plugin_mailbox_messages WHERE id IN (${placeholders}) RETURNING id`)
-      .bind(...uniqueIds)
-      .all<{ id: number }>();
-    return c.json({ ok: true, deletedCount: (removed.results ?? []).length });
+    const queue = getQueue?.();
+
+    if (uniqueIds.length > SYNC_BATCH_DELETE_LIMIT && queue && hasTaskQueueBinding(env)) {
+      for (const chunk of chunkArray(uniqueIds, SYNC_BATCH_DELETE_LIMIT)) {
+        await queue.enqueue(env, c.executionCtx, {
+          type: MAILBOX_BATCH_DELETE_TASK,
+          data: { ids: chunk },
+        });
+      }
+      return c.json(
+        {
+          ok: true,
+          mode: "queue" as const,
+          queuedCount: uniqueIds.length,
+          deletedCount: 0,
+        },
+        202,
+      );
+    }
+
+    const deletedCount = await deleteMessagesChunked(db, env, uniqueIds);
+    return c.json({ ok: true, mode: "sync" as const, deletedCount });
   });
 
   app.delete("/messages/:id", async (c) => {

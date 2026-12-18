@@ -1,5 +1,10 @@
-import { defineServerPlugin } from "@openrin/plugin-kernel/server";
+import { defineServerPlugin, type QueueService } from "@openrin/plugin-kernel/server";
 import { saveMessageAttachments } from "./server/attachments.ts";
+import {
+  deleteMessagesChunked,
+  MAILBOX_BATCH_DELETE_TASK,
+  normalizeBatchDeleteIds,
+} from "./server/batch-delete.ts";
 import { ensureMailboxTables, MAILBOX_MIGRATIONS } from "./migrations.ts";
 import { normalizeEmailAddress } from "./server/mime-decode.ts";
 import { parseInboundEmail } from "./server/mime-parser.ts";
@@ -11,7 +16,7 @@ export const mailboxServerPlugin = defineServerPlugin({
   name: "Mailbox",
   version: "1.0.0",
   defaultEnabled: true,
-  inject: ["db", "router", "email"],
+  inject: { required: ["db", "router", "email"], optional: ["queue"] },
   migrations: MAILBOX_MIGRATIONS,
   ownedTables: [
     "plugin_mailbox_mailboxes",
@@ -24,7 +29,42 @@ export const mailboxServerPlugin = defineServerPlugin({
     const router = ctx.require("router");
     const email = ctx.require("email");
 
-    ctx.onDispose(router.route("/v1/admin/mailbox", createMailboxRoutes(() => dbService.raw) as never));
+    let queueService: QueueService | undefined =
+      typeof ctx.service === "function" ? ctx.service("queue") : undefined;
+
+    const registerQueueHandler = (
+      queue: QueueService,
+      onDispose: (fn: () => void | Promise<void>) => void,
+    ) => {
+      onDispose(
+        queue.register(MAILBOX_BATCH_DELETE_TASK, async (data, qCtx) => {
+          const ids = normalizeBatchDeleteIds(data.ids);
+          if (ids.length === 0) return;
+          await ensureMailboxTables(qCtx.db);
+          await deleteMessagesChunked(qCtx.db, qCtx.env, ids);
+        }),
+      );
+    };
+
+    if (queueService) {
+      registerQueueHandler(queueService, (fn) => ctx.onDispose(fn));
+    } else if (typeof ctx.inject === "function") {
+      ctx.inject(["queue"], (qCtx) => {
+        const queue = qCtx.require("queue");
+        queueService = queue;
+        registerQueueHandler(queue, (fn) => qCtx.onDispose(fn));
+        qCtx.onDispose(() => {
+          if (queueService === queue) queueService = undefined;
+        });
+      });
+    }
+
+    ctx.onDispose(
+      router.route(
+        "/v1/admin/mailbox",
+        createMailboxRoutes(() => dbService.raw, { getQueue: () => queueService }) as never,
+      ),
+    );
 
     ctx.onDispose(
       email.register("mailbox:receive", async ({ db, env, message }) => {

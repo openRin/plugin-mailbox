@@ -26,6 +26,6 @@
   "migrations": "./src/migrations.ts",
   "serverCapabilities": {
     "routes": ["/v1/admin/mailbox"],
-    "services": ["email"]
+    "services": ["email", "queue"]
   }
 }

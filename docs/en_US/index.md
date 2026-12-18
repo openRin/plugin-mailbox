@@ -18,6 +18,7 @@ plugin-mailbox/
     ├── migrations.ts                # 3 versioned D1 migrations + idempotent ensureMailboxTables()
     ├── server/
     │   ├── routes.ts                # Admin REST endpoints for mailboxes, messages, attachments & diagnostics
+    │   ├── batch-delete.ts          # Chunked D1/R2 batch delete & TASK_QUEUE background offload helpers
     │   ├── mime-parser.ts           # Workers-native multipart MIME parser, cid mapping & HTML sanitization
     │   ├── mime-decode.ts           # RFC-2047/RFC-2231 decoding, Base64/QP & email normalization
     │   ├── attachments.ts           # R2/D1 tiered attachment storage, safe inline serving & R2 cleanup
@@ -42,7 +43,7 @@ plugin-mailbox/
   - With R2 bound: attachments `<= 8 MB` (`MAX_R2_ATTACHMENT_BYTES`) are stored at `mailbox/att/<messageId>/<idx>-<filename>`.
   - Without R2 (or on R2 write failure): attachments `<= 700 KB` (`MAX_D1_ATTACHMENT_BYTES`) are stored as Base64 in `plugin_mailbox_attachments.content_base64`.
 - **Sandboxed serving**: `GET /messages/:id/attachments/:attId` always responds with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, and `Cache-Control: private, max-age=300`. Inline rendering (`?inline=1`) is allowed only for safe image MIME types and `application/pdf`.
-- **Cascading R2 cleanup**: Deleting a single message, batch-deleting messages, or deleting a mailbox deletes all associated R2 objects before removing rows.
+- **Cascading R2 cleanup**: Deleting a single message, batch-deleting messages, or deleting a mailbox chunks D1 queries (`<= 80` bound parameters) and R2 deletes (`<= 500` keys per call) before removing rows.
 
 ## Manifest & Capabilities
 
@@ -57,9 +58,9 @@ plugin-mailbox/
 | `migrations` | `./src/migrations.ts` |
 | `ownedTables` | `["plugin_mailbox_mailboxes", "plugin_mailbox_messages", "plugin_mailbox_meta", "plugin_mailbox_attachments"]` |
 | `serverCapabilities.routes` | `["/v1/admin/mailbox"]` |
-| `serverCapabilities.services` | `["email"]` |
+| `serverCapabilities.services` | `["email", "queue"]` |
 
-Server dependencies: `inject: ["db", "router", "email"]`.
+Server dependencies: `inject: { required: ["db", "router", "email"], optional: ["queue"] }`.
 
 ## HTTP API & Email Handler Contracts
 
@@ -90,7 +91,7 @@ Mounted at `/api/v1/admin/mailbox`, restricted strictly to `user.role === "admin
 | `GET /api/v1/admin/mailbox/messages/:id` | Fetches full message detail and attachment metadata; automatically marks read unless `?markRead=0`. |
 | `GET /api/v1/admin/mailbox/messages/:id/attachments/:attId` | Streams attachment binary; supports `?inline=1` for safe images and PDFs. |
 | `PATCH /api/v1/admin/mailbox/messages/:id` | Toggles read state (`{ isRead: boolean }`). |
-| `POST /api/v1/admin/mailbox/messages/batch-delete` | Deletes up to 200 messages (`{ ids: number[] }`) and cleans up R2 attachments. |
+| `POST /api/v1/admin/mailbox/messages/batch-delete` | Deletes up to 1000 messages (`{ ids: number[] }`) with chunked D1/R2 cleanup; executes synchronously (`200`) for `<= 80` messages (or when `TASK_QUEUE` is absent), or offloads 80-item `mailbox:batch-delete` chunks to `TASK_QUEUE` (`202`). |
 | `DELETE /api/v1/admin/mailbox/messages/:id` | Deletes a single message and cleans up R2 attachments. |
 
 ## Database Tables & Migrations

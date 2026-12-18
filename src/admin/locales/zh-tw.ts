@@ -62,6 +62,7 @@ export const MAILBOX_ZH_TW = {
   batchDelete: "刪除",
   batchDeleteTitle: "確認刪除選中的 {{count}} 封郵件？",
   batchDeleted: "已刪除 {{count}} 封郵件",
+  batchDeleteQueued: "已提交背景佇列，正在刪除 {{count}} 封郵件",
   from: "寄件者",
   to: "收件者",
   cc: "副本",

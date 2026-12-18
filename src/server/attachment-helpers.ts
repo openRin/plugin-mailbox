@@ -1,5 +1,17 @@
 export const MAX_D1_ATTACHMENT_BYTES = 700 * 1024;
 export const MAX_R2_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+export const D1_IN_CLAUSE_CHUNK_SIZE = 80;
+export const R2_DELETE_CHUNK_SIZE = 500;
+
+export function chunkArray<T>(items: readonly T[], size: number): T[][] {
+  if (items.length === 0) return [];
+  const step = Math.max(1, Math.floor(size));
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += step) {
+    chunks.push(items.slice(i, i + step));
+  }
+  return chunks;
+}
 
 export interface R2BucketLike {
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
@@ -9,6 +21,17 @@ export interface R2BucketLike {
     options?: { httpMetadata?: { contentType?: string } },
   ): Promise<unknown>;
   delete(keys: string | string[]): Promise<void>;
+}
+
+export async function deleteR2KeysChunked(
+  r2: R2BucketLike,
+  keys: readonly string[],
+): Promise<void> {
+  const uniqueKeys = [...new Set(keys.filter(Boolean))];
+  if (uniqueKeys.length === 0) return;
+  for (const chunk of chunkArray(uniqueKeys, R2_DELETE_CHUNK_SIZE)) {
+    await r2.delete(chunk).catch(() => {});
+  }
 }
 
 const PREFERRED_R2_BINDINGS = ["MEDIA_BUCKET", "R2_BUCKET", "R2"] as const;

@@ -62,6 +62,7 @@ export const MAILBOX_EN = {
   batchDelete: "Delete",
   batchDeleteTitle: "Delete {{count}} selected messages?",
   batchDeleted: "Deleted {{count}} messages",
+  batchDeleteQueued: "Queued deletion of {{count}} messages in background",
   from: "From",
   to: "To",
   cc: "Cc",
