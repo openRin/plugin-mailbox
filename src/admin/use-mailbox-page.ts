@@ -1,0 +1,281 @@
+import { confirmDialog, toast } from "@openrin/ui";
+import { computed, onMounted, ref, watch } from "vue";
+import { mailboxApi } from "./api.ts";
+import type {
+  MailboxMessageDetailDTO,
+  MailboxMessageListItemDTO,
+  MailboxRoutingStatusDTO,
+  MailboxSummaryDTO,
+} from "../server/types.ts";
+import { useMailboxI18n } from "./use-mailbox-i18n.ts";
+import { useMessageSelection } from "./use-message-selection.ts";
+
+export function useMailboxPage() {
+  const { t } = useMailboxI18n();
+
+  const mailboxes = ref<MailboxSummaryDTO[]>([]);
+  const suggestedDomain = ref<string | null>(null);
+  const selectedMailboxId = ref<number | null>(null);
+  const messages = ref<MailboxMessageListItemDTO[]>([]);
+  const totalMessages = ref(0);
+  const activeMessage = ref<MailboxMessageDetailDTO | null>(null);
+
+  const loadingMailboxes = ref(true);
+  const loadingMessages = ref(false);
+  const checkingRouting = ref(false);
+  const routingStatus = ref<MailboxRoutingStatusDTO | null>(null);
+  const bannerDismissed = ref(false);
+
+  const searchQuery = ref("");
+  const filterMode = ref<"all" | "unread">("all");
+
+  const formOpen = ref(false);
+  const editingMailbox = ref<MailboxSummaryDTO | null>(null);
+  const guideOpen = ref(false);
+
+  const selectedMailbox = computed(
+    () => mailboxes.value.find((m) => m.id === selectedMailboxId.value) ?? null,
+  );
+  const activeIndex = computed(() =>
+    activeMessage.value ? messages.value.findIndex((m) => m.id === activeMessage.value!.id) : -1,
+  );
+
+  async function checkRoutingStatus() {
+    checkingRouting.value = true;
+    try {
+      routingStatus.value = await mailboxApi.getRoutingStatus();
+      bannerDismissed.value = false;
+    } catch {
+      // Keep UI functional if routing check fails transiently
+    } finally {
+      checkingRouting.value = false;
+    }
+  }
+
+  async function loadMailboxes(keepSelection = true) {
+    loadingMailboxes.value = true;
+    try {
+      const res = await mailboxApi.listMailboxes();
+      mailboxes.value = res.items;
+      suggestedDomain.value = res.suggestedDomain;
+      if (!keepSelection || !res.items.some((m) => m.id === selectedMailboxId.value)) {
+        selectedMailboxId.value = res.items[0]?.id ?? null;
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    } finally {
+      loadingMailboxes.value = false;
+    }
+  }
+
+  async function loadMessages(append = false) {
+    if (!selectedMailboxId.value) {
+      messages.value = [];
+      totalMessages.value = 0;
+      return;
+    }
+    loadingMessages.value = true;
+    try {
+      const res = await mailboxApi.listMessages(selectedMailboxId.value, {
+        q: searchQuery.value,
+        unreadOnly: filterMode.value === "unread",
+        limit: 30,
+        offset: append ? messages.value.length : 0,
+      });
+      messages.value = append ? [...messages.value, ...res.items] : res.items;
+      totalMessages.value = res.total;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    } finally {
+      loadingMessages.value = false;
+    }
+  }
+
+  const selection = useMessageSelection({
+    messages,
+    activeMessage,
+    reloadAfterDelete: async () => {
+      await Promise.all([loadMailboxes(true), loadMessages(false)]);
+    },
+  });
+
+  watch(selectedMailboxId, () => {
+    activeMessage.value = null;
+    selection.clearSelection();
+    void loadMessages(false);
+  });
+
+  watch(filterMode, () => {
+    selection.clearSelection();
+    void loadMessages(false);
+  });
+
+  onMounted(async () => {
+    await loadMailboxes(true);
+    void checkRoutingStatus();
+  });
+
+  function selectMailbox(id: number) {
+    if (selectedMailboxId.value === id) {
+      activeMessage.value = null;
+      return;
+    }
+    selectedMailboxId.value = id;
+  }
+
+  async function openMessage(id: number) {
+    try {
+      const res = await mailboxApi.getMessage(id, true);
+      activeMessage.value = res.item;
+      const target = messages.value.find((m) => m.id === id);
+      if (target && !target.isRead) {
+        target.isRead = true;
+        const mb = mailboxes.value.find((m) => m.id === target.mailboxId);
+        if (mb && mb.unreadCount > 0) mb.unreadCount -= 1;
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    }
+  }
+
+  async function toggleRowRead(msg: MailboxMessageListItemDTO) {
+    const nextRead = !msg.isRead;
+    try {
+      await mailboxApi.setMessageRead(msg.id, nextRead);
+      msg.isRead = nextRead;
+      const mb = mailboxes.value.find((m) => m.id === msg.mailboxId);
+      if (mb) mb.unreadCount = Math.max(0, mb.unreadCount + (nextRead ? -1 : 1));
+      if (activeMessage.value?.id === msg.id) activeMessage.value.isRead = nextRead;
+      if (filterMode.value === "unread" && nextRead) {
+        messages.value = messages.value.filter((item) => item.id !== msg.id);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    }
+  }
+
+  async function deleteMessageById(id: number) {
+    const ok = await confirmDialog({
+      title: t("deleteMessageTitle"),
+      description: t("deleteMessageDesc"),
+      confirmLabel: t("deleteMessage"),
+      cancelLabel: t("cancel"),
+      tone: "danger",
+    });
+    if (!ok) return;
+    try {
+      await mailboxApi.deleteMessage(id);
+      toast.success(t("deleted"));
+      if (activeMessage.value?.id === id) activeMessage.value = null;
+      await Promise.all([loadMailboxes(true), loadMessages(false)]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    }
+  }
+
+  async function toggleActiveRead(isRead: boolean) {
+    if (!activeMessage.value) return;
+    const row = messages.value.find((m) => m.id === activeMessage.value!.id);
+    if (row) {
+      await toggleRowRead(row);
+    } else {
+      await mailboxApi.setMessageRead(activeMessage.value.id, isRead);
+      activeMessage.value.isRead = isRead;
+    }
+  }
+
+  async function handleMarkAllRead() {
+    if (!selectedMailboxId.value) return;
+    await mailboxApi.markAllRead(selectedMailboxId.value);
+    await Promise.all([loadMailboxes(true), loadMessages(false)]);
+  }
+
+  async function copyAddress(address: string) {
+    try {
+      await navigator.clipboard.writeText(address);
+      toast.success(t("copiedAddress", { address }));
+    } catch {
+      // Ignore clipboard errors
+    }
+  }
+
+  function clearSearch() {
+    searchQuery.value = "";
+    selection.clearSelection();
+    void loadMessages(false);
+  }
+
+  function openCreateDialog() {
+    editingMailbox.value = null;
+    formOpen.value = true;
+  }
+
+  function openEditDialog(mb: MailboxSummaryDTO) {
+    editingMailbox.value = mb;
+    formOpen.value = true;
+  }
+
+  async function onMailboxSaved(mb: MailboxSummaryDTO) {
+    await loadMailboxes(true);
+    selectedMailboxId.value = mb.id;
+    void checkRoutingStatus();
+  }
+
+  async function toggleMailboxEnabled(mb: MailboxSummaryDTO) {
+    await mailboxApi.updateMailbox(mb.id, { enabled: !mb.enabled });
+    await loadMailboxes(true);
+    void checkRoutingStatus();
+  }
+
+  async function deleteMailbox(mb: MailboxSummaryDTO) {
+    const ok = await confirmDialog({
+      title: t("deleteMailboxTitle"),
+      description: t("deleteMailboxDesc", { address: mb.address }),
+      confirmLabel: t("deleteMailbox"),
+      cancelLabel: t("cancel"),
+      tone: "danger",
+    });
+    if (!ok) return;
+    await mailboxApi.deleteMailbox(mb.id);
+    toast.success(t("deleted"));
+    await loadMailboxes(false);
+    void checkRoutingStatus();
+  }
+
+  return {
+    mailboxes,
+    suggestedDomain,
+    selectedMailboxId,
+    messages,
+    totalMessages,
+    activeMessage,
+    loadingMailboxes,
+    loadingMessages,
+    checkingRouting,
+    routingStatus,
+    bannerDismissed,
+    searchQuery,
+    filterMode,
+    formOpen,
+    editingMailbox,
+    guideOpen,
+    selectedMailbox,
+    activeIndex,
+    ...selection,
+    checkRoutingStatus,
+    loadMessages,
+    selectMailbox,
+    openMessage,
+    toggleRowRead,
+    deleteMessageById,
+    toggleActiveRead,
+    handleMarkAllRead,
+    copyAddress,
+    clearSearch,
+    openCreateDialog,
+    openEditDialog,
+    onMailboxSaved,
+    toggleMailboxEnabled,
+    deleteMailbox,
+  };
+}

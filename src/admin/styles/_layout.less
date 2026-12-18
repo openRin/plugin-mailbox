@@ -1,0 +1,181 @@
+.mailbox-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  background: var(--rin-surface);
+  overflow: hidden;
+}
+
+.admin-main:not([data-flush="true"]) .mailbox-page {
+  height: calc(100dvh - 6.5rem);
+  max-height: calc(100dvh - 6.5rem);
+  border: 1px solid var(--rin-border);
+  border-radius: var(--rin-radius-md);
+  overflow: hidden;
+}
+
+.mailbox-loading-wrap {
+  flex: 1 1 0%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+@keyframes mailbox-spin-anim {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mailbox-spin {
+  animation: mailbox-spin-anim 0.9s linear infinite;
+}
+
+/* Status Warning Banner (flat, zero shadow) */
+.mailbox-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.625rem 1rem;
+  padding: 0.5625rem 1rem;
+  border-bottom: 1px solid var(--rin-border);
+  background: color-mix(in srgb, var(--rin-warning) 9%, var(--rin-surface));
+  flex-shrink: 0;
+
+  &[data-tone="danger"] {
+    background: color-mix(in srgb, var(--rin-danger) 9%, var(--rin-surface));
+    border-bottom-color: color-mix(in srgb, var(--rin-danger) 28%, var(--rin-border));
+
+    .mailbox-status-banner-icon {
+      color: var(--rin-danger);
+    }
+  }
+
+  &[data-tone="warning"] {
+    border-bottom-color: color-mix(in srgb, var(--rin-warning) 28%, var(--rin-border));
+
+    .mailbox-status-banner-icon {
+      color: var(--rin-warning);
+    }
+  }
+}
+
+.mailbox-status-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.mailbox-status-banner-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.mailbox-status-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.mailbox-status-banner-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--rin-text);
+  line-height: 1.35;
+}
+
+.mailbox-status-banner-desc {
+  font-size: 0.75rem;
+  color: var(--rin-text-muted);
+  line-height: 1.4;
+}
+
+.mailbox-status-banner-actions {
+  flex-shrink: 0;
+}
+
+/* 3-Column Workspace */
+.mailbox-workspace {
+  flex: 1 1 0%;
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 236px clamp(300px, 27vw, 380px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.mailbox-pane-left,
+.mailbox-pane-list,
+.mailbox-pane-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.mailbox-pane-left {
+  border-right: 1px solid var(--rin-border);
+  background: color-mix(in srgb, var(--rin-surface-muted) 26%, var(--rin-surface));
+}
+
+.mailbox-pane-list {
+  border-right: 1px solid var(--rin-border);
+  background: var(--rin-surface);
+}
+
+.mailbox-pane-detail {
+  background: var(--rin-surface);
+}
+
+.mailbox-pane-header {
+  height: 48px;
+  padding: 0 0.875rem;
+  border-bottom: 1px solid var(--rin-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* Flat Empty States (zero dashed borders, zero shadows) */
+.mailbox-empty-pane {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.5rem;
+}
+
+.mailbox-flat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  max-width: 24rem;
+
+  p {
+    margin: 0;
+  }
+}
+
+.mailbox-flat-empty-icon {
+  color: var(--rin-text-muted);
+  opacity: 0.65;
+  margin-bottom: 0.25rem;
+}

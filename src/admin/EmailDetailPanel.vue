@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import { RinBadge, RinButton, RinColumn, RinDialog, RinRow, RinSegmented } from "@openrin/ui";
+import { RinBadge, RinButton, RinColumn, RinRow, RinSegmented } from "@openrin/ui";
 import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Copy,
-  Download,
   Mail,
   MailOpen,
-  Paperclip,
   Trash2,
 } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import { mailboxApi } from "./api.ts";
+import EmailAttachmentsBar from "./EmailAttachmentsBar.vue";
 import { formatBytes, formatFullDateTime, getSenderInitial } from "./format.ts";
-import type { MailboxAttachmentDTO, MailboxMessageDetailDTO, MailboxSummaryDTO } from "../server/types.ts";
+import type { MailboxMessageDetailDTO, MailboxSummaryDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{
@@ -37,7 +36,6 @@ const emit = defineEmits<{
 const { locale, t } = useMailboxI18n();
 const viewMode = ref<"html" | "text" | "headers">("html");
 const cidDataUrls = ref<Record<string, string>>({});
-const previewImage = ref<MailboxAttachmentDTO | null>(null);
 let cidLoadSeq = 0;
 
 async function resolveInlineCidImages(msg: MailboxMessageDetailDTO | null) {
@@ -67,7 +65,6 @@ watch(
   () => props.message?.id,
   () => {
     viewMode.value = props.message?.htmlBody ? "html" : "text";
-    previewImage.value = null;
     void resolveInlineCidImages(props.message);
   },
   { immediate: true },
@@ -80,14 +77,6 @@ const viewOptions = computed(() => {
   opts.push({ value: "headers", label: t("viewHeaders") });
   return opts;
 });
-
-const imageAttachments = computed(() =>
-  (props.message?.attachments ?? []).filter((att) => att.isImage && att.downloadable && att.id),
-);
-
-const fileAttachments = computed(() =>
-  (props.message?.attachments ?? []).filter((att) => !(att.isImage && att.downloadable && att.id)),
-);
 
 const sandboxedSrcDoc = computed(() => {
   let body = props.message?.htmlBody || "";
@@ -254,63 +243,10 @@ const formattedHeaders = computed(() =>
           </span>
         </RinRow>
 
-        <div v-if="props.message.attachments.length > 0" class="mailbox-attachments-strip">
-          <div v-if="imageAttachments.length > 0" class="mailbox-att-image-grid">
-            <div v-for="att in imageAttachments" :key="att.id ?? att.filename" class="mailbox-att-image-card">
-              <button
-                type="button"
-                class="mailbox-att-thumb-btn"
-                :title="t('previewImage')"
-                @click="previewImage = att"
-              >
-                <img
-                  :src="mailboxApi.getAttachmentUrl(props.message.id, att.id!, 'inline')"
-                  :alt="att.filename"
-                  loading="lazy"
-                  class="mailbox-att-thumb"
-                />
-              </button>
-              <div class="mailbox-att-image-meta">
-                <span class="mailbox-att-name">{{ att.filename }}</span>
-                <a
-                  :href="mailboxApi.getAttachmentUrl(props.message.id, att.id!, 'download')"
-                  :download="att.filename"
-                  class="mailbox-att-dl-link"
-                  :title="t('downloadAttachment')"
-                >
-                  <Download :size="13" />
-                </a>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="fileAttachments.length > 0" class="mailbox-att-file-row">
-            <template v-for="(att, idx) in fileAttachments" :key="att.id ?? idx">
-              <a
-                v-if="att.downloadable && att.id"
-                :href="mailboxApi.getAttachmentUrl(props.message.id, att.id, 'download')"
-                :download="att.filename"
-                class="mailbox-att-chip"
-                :title="t('downloadAttachment')"
-              >
-                <Paperclip :size="13" />
-                <span class="mailbox-att-name">{{ att.filename }}</span>
-                <span class="mailbox-att-size">{{ formatBytes(att.size) }}</span>
-                <Download :size="13" />
-              </a>
-              <span
-                v-else
-                class="mailbox-att-chip"
-                data-disabled="true"
-                :title="t('attachmentUnavailable')"
-              >
-                <Paperclip :size="13" />
-                <span class="mailbox-att-name">{{ att.filename }}</span>
-                <span class="mailbox-att-size">{{ formatBytes(att.size) }}</span>
-              </span>
-            </template>
-          </div>
-        </div>
+        <EmailAttachmentsBar
+          :message-id="props.message.id"
+          :attachments="props.message.attachments"
+        />
       </div>
 
       <div
@@ -330,34 +266,5 @@ const formattedHeaders = computed(() =>
         <pre v-else class="mailbox-plain-pre">{{ formattedHeaders || t("emptyBody") }}</pre>
       </div>
     </div>
-
-    <RinDialog
-      :open="previewImage !== null"
-      :title="previewImage?.filename ?? ''"
-      @update:open="!$event && (previewImage = null)"
-    >
-      <RinColumn v-if="previewImage && props.message && previewImage.id" :gap="3">
-        <div class="mailbox-lightbox-frame">
-          <img
-            :src="mailboxApi.getAttachmentUrl(props.message.id, previewImage.id, 'inline')"
-            :alt="previewImage.filename"
-            class="mailbox-lightbox-img"
-          />
-        </div>
-        <RinRow justify="between" align="center">
-          <span class="rin-text" data-size="xs" data-tone="muted">
-            {{ previewImage.contentType }} · {{ formatBytes(previewImage.size) }}
-          </span>
-          <a
-            :href="mailboxApi.getAttachmentUrl(props.message.id, previewImage.id, 'download')"
-            :download="previewImage.filename"
-            class="mailbox-lightbox-dl"
-          >
-            <Download :size="14" />
-            <span>{{ t("downloadAttachment") }}</span>
-          </a>
-        </RinRow>
-      </RinColumn>
-    </RinDialog>
   </section>
 </template>

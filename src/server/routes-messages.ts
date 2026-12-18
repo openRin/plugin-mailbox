@@ -1,0 +1,181 @@
+import { type RinD1Database, v } from "@openrin/contracts";
+import type { Router } from "@openrin/contracts/router";
+import {
+  buildContentDisposition,
+  cleanupAttachmentsR2ByMessage,
+  cleanupAttachmentsR2ByMessages,
+  isSafeInlineContentType,
+  loadAttachmentBinary,
+  readMessageAttachments,
+} from "./attachments.ts";
+import {
+  type MessageRow,
+  parseId,
+  toMessageDetailDto,
+  toMessageListDto,
+} from "./routes-helpers.ts";
+
+const UpdateMessageSchema = v.object({
+  isRead: v.boolean(),
+});
+
+const BatchDeleteMessagesSchema = v.object({
+  ids: v.pipe(
+    v.array(v.pipe(v.number(), v.integer(), v.minValue(1))),
+    v.minLength(1),
+    v.maxLength(200),
+  ),
+});
+
+export function registerMessageRoutes(app: Router, getDb: () => RinD1Database): void {
+  app.get("/mailboxes/:id/messages", async (c) => {
+    const mailboxId = parseId(c.req.param("id"));
+    if (!mailboxId) {
+      return c.json({ error: { code: "BAD_REQUEST", message: "Invalid mailbox id" } }, 400);
+    }
+    const q = (c.req.query("q") ?? "").trim();
+    const unreadOnly = c.req.query("unreadOnly") === "1";
+    const limit = Math.min(100, Math.max(1, Number.parseInt(c.req.query("limit") ?? "30", 10) || 30));
+    const offset = Math.max(0, Number.parseInt(c.req.query("offset") ?? "0", 10) || 0);
+
+    const conditions = ["mailbox_id = ?"];
+    const args: unknown[] = [mailboxId];
+    if (unreadOnly) conditions.push("is_read = 0");
+    if (q) {
+      conditions.push("(subject LIKE ? OR from_address LIKE ? OR from_name LIKE ? OR snippet LIKE ?)");
+      const pat = `%${q}%`;
+      args.push(pat, pat, pat, pat);
+    }
+    const whereSql = conditions.join(" AND ");
+    const db = getDb();
+    const [countRow, listRes] = await Promise.all([
+      db
+        .prepare(`SELECT COUNT(*) AS total FROM plugin_mailbox_messages WHERE ${whereSql}`)
+        .bind(...args)
+        .first<{ total: number }>(),
+      db
+        .prepare(
+          `SELECT id, mailbox_id, from_address, from_name, to_address, subject, snippet,
+                  attachments_json, raw_size, is_read, received_at
+           FROM plugin_mailbox_messages
+           WHERE ${whereSql}
+           ORDER BY received_at DESC, id DESC
+           LIMIT ? OFFSET ?`,
+        )
+        .bind(...args, limit, offset)
+        .all<MessageRow>(),
+    ]);
+    return c.json({
+      items: (listRes.results ?? []).map(toMessageListDto),
+      total: Number(countRow?.total ?? 0),
+    });
+  });
+
+  app.post("/mailboxes/:id/mark-all-read", async (c) => {
+    const mailboxId = parseId(c.req.param("id"));
+    if (!mailboxId) {
+      return c.json({ error: { code: "BAD_REQUEST", message: "Invalid mailbox id" } }, 400);
+    }
+    await getDb()
+      .prepare("UPDATE plugin_mailbox_messages SET is_read = 1 WHERE mailbox_id = ? AND is_read = 0")
+      .bind(mailboxId)
+      .run();
+    return c.json({ ok: true });
+  });
+
+  app.get("/messages/:id", async (c) => {
+    const id = parseId(c.req.param("id"));
+    if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid message id" } }, 400);
+    const db = getDb();
+    const row = await db
+      .prepare("SELECT * FROM plugin_mailbox_messages WHERE id = ? LIMIT 1")
+      .bind(id)
+      .first<MessageRow>();
+    if (!row) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
+
+    if (row.is_read === 0 && c.req.query("markRead") !== "0") {
+      await db.prepare("UPDATE plugin_mailbox_messages SET is_read = 1 WHERE id = ?").bind(id).run();
+      row.is_read = 1;
+    }
+    const attachments = await readMessageAttachments(db, row.id, row.attachments_json);
+    return c.json({ item: toMessageDetailDto(row, attachments) });
+  });
+
+  app.get("/messages/:id/attachments/:attId", async (c) => {
+    const messageId = parseId(c.req.param("id"));
+    const attId = parseId(c.req.param("attId"));
+    if (!messageId || !attId) {
+      return c.json({ error: { code: "BAD_REQUEST", message: "Invalid attachment id" } }, 400);
+    }
+    const db = getDb();
+    const env = (c.env ?? {}) as Record<string, unknown>;
+    const file = await loadAttachmentBinary(db, env, messageId, attId);
+    if (!file) {
+      return c.json({ error: { code: "NOT_FOUND", message: "Attachment not found" } }, 404);
+    }
+    const wantInline = c.req.query("inline") === "1" && isSafeInlineContentType(file.contentType);
+    const bodyBytes = new Uint8Array(file.bytes).buffer;
+    return new Response(bodyBytes, {
+      status: 200,
+      headers: {
+        "Content-Type": file.contentType,
+        "Content-Disposition": buildContentDisposition(file.filename, wantInline),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cache-Control": "private, max-age=300",
+        "X-Rin-Cache-Scope": "none",
+      },
+    });
+  });
+
+  app.patch("/messages/:id", async (c) => {
+    const id = parseId(c.req.param("id"));
+    if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid message id" } }, 400);
+    const body = await c.req.json().catch(() => null);
+    const parsed = v.safeParse(UpdateMessageSchema, body);
+    if (!parsed.success) {
+      return c.json({ error: { code: "VALIDATION_ERROR", message: "Invalid payload" } }, 400);
+    }
+    const updated = await getDb()
+      .prepare("UPDATE plugin_mailbox_messages SET is_read = ? WHERE id = ? RETURNING id, is_read")
+      .bind(parsed.output.isRead ? 1 : 0, id)
+      .first<{ id: number; is_read: number }>();
+    if (!updated) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
+    return c.json({ ok: true, isRead: updated.is_read === 1 });
+  });
+
+  app.post("/messages/batch-delete", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const parsed = v.safeParse(BatchDeleteMessagesSchema, body);
+    if (!parsed.success) {
+      return c.json(
+        { error: { code: "VALIDATION_ERROR", message: parsed.issues[0]?.message ?? "Invalid payload" } },
+        400,
+      );
+    }
+    const uniqueIds = [...new Set(parsed.output.ids)];
+    const db = getDb();
+    const env = (c.env ?? {}) as Record<string, unknown>;
+    await cleanupAttachmentsR2ByMessages(db, env, uniqueIds);
+    const placeholders = uniqueIds.map(() => "?").join(", ");
+    const removed = await db
+      .prepare(`DELETE FROM plugin_mailbox_messages WHERE id IN (${placeholders}) RETURNING id`)
+      .bind(...uniqueIds)
+      .all<{ id: number }>();
+    return c.json({ ok: true, deletedCount: (removed.results ?? []).length });
+  });
+
+  app.delete("/messages/:id", async (c) => {
+    const id = parseId(c.req.param("id"));
+    if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid message id" } }, 400);
+    const db = getDb();
+    const env = (c.env ?? {}) as Record<string, unknown>;
+    await cleanupAttachmentsR2ByMessage(db, env, id);
+    const removed = await db
+      .prepare("DELETE FROM plugin_mailbox_messages WHERE id = ? RETURNING id")
+      .bind(id)
+      .first<{ id: number }>();
+    if (!removed) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
+    return c.json({ ok: true });
+  });
+}

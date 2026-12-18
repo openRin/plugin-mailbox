@@ -13,16 +13,13 @@ import {
   Copy,
   Inbox,
   ListChecks,
-  Mail,
-  MailOpen,
-  Paperclip,
   RefreshCw,
   Search,
   Trash2,
   X,
 } from "lucide-vue-next";
 import { computed } from "vue";
-import { formatSmartDate } from "./format.ts";
+import MessageListRow from "./MessageListRow.vue";
 import type { MailboxMessageListItemDTO, MailboxSummaryDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
@@ -78,14 +75,6 @@ const selectedCountLabel = computed(() =>
     ? t("selectedCount", { count: props.selectedIds.length })
     : t("selectAll"),
 );
-
-function handleRowClick(id: number, event: MouseEvent) {
-  if (props.selectMode) {
-    emit("toggleSelectMessage", id, event.shiftKey);
-    return;
-  }
-  emit("openMessage", id);
-}
 </script>
 
 <template>
@@ -226,74 +215,19 @@ function handleRowClick(id: number, event: MouseEvent) {
     </div>
 
     <div v-else class="mailbox-message-list">
-      <div
+      <MessageListRow
         v-for="msg in props.messages"
         :key="msg.id"
-        class="mailbox-message-row"
-        :data-active="!props.selectMode && msg.id === props.activeMessageId ? 'true' : undefined"
-        :data-selecting="props.selectMode ? 'true' : undefined"
-        :data-selected="props.selectMode && selectedSet.has(msg.id) ? 'true' : undefined"
-        :data-unread="!msg.isRead ? 'true' : undefined"
-        @click="handleRowClick(msg.id, $event)"
-      >
-        <div class="mailbox-message-row-inner">
-          <div v-if="props.selectMode" class="mailbox-row-checkbox" @click.stop>
-            <RinCheckbox
-              :model-value="selectedSet.has(msg.id)"
-              :aria-label="msg.subject || t('noSubject')"
-              @select="(_v, ev) => emit('toggleSelectMessage', msg.id, ev.shiftKey)"
-            />
-          </div>
-
-          <div class="mailbox-message-row-content">
-            <div class="mailbox-message-top">
-              <div class="mailbox-message-sender-wrap">
-                <span class="mailbox-unread-dot" :data-unread="!msg.isRead" />
-                <span class="mailbox-sender-name" :data-unread="!msg.isRead">
-                  {{ msg.fromName || msg.fromAddress }}
-                </span>
-              </div>
-
-              <div class="mailbox-row-meta">
-                <span class="mailbox-row-meta-idle">
-                  <Paperclip v-if="msg.hasAttachments" :size="12" />
-                  <span class="mailbox-row-time">{{ formatSmartDate(msg.receivedAt, locale) }}</span>
-                </span>
-                <div class="mailbox-row-actions" @click.stop>
-                  <RinButton
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    class="mailbox-row-action-btn"
-                    :title="msg.isRead ? t('markUnread') : t('markRead')"
-                    @click="emit('toggleRead', msg)"
-                  >
-                    <Mail v-if="msg.isRead" :size="13" />
-                    <MailOpen v-else :size="13" />
-                  </RinButton>
-                  <RinButton
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    class="mailbox-row-action-btn"
-                    :title="t('deleteMessage')"
-                    @click="emit('deleteMessage', msg.id)"
-                  >
-                    <Trash2 :size="13" />
-                  </RinButton>
-                </div>
-              </div>
-            </div>
-
-            <div class="mailbox-message-subject-line" :data-unread="!msg.isRead">
-              {{ msg.subject || t("noSubject") }}
-            </div>
-            <div v-if="msg.snippet" class="mailbox-message-snippet-line">
-              {{ msg.snippet }}
-            </div>
-          </div>
-        </div>
-      </div>
+        :message="msg"
+        :active="msg.id === props.activeMessageId"
+        :select-mode="props.selectMode"
+        :selected="selectedSet.has(msg.id)"
+        :locale="locale"
+        @open="emit('openMessage', $event)"
+        @toggle-select="(id, shiftKey) => emit('toggleSelectMessage', id, shiftKey)"
+        @toggle-read="emit('toggleRead', $event)"
+        @delete="emit('deleteMessage', $event)"
+      />
 
       <RinRow v-if="props.messages.length < props.totalMessages" justify="center" style="padding: 0.75rem">
         <RinButton

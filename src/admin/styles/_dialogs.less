@@ -1,0 +1,183 @@
+/* Form Dialog: Icon & Color Customizer */
+.mailbox-domain-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.mailbox-icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.mailbox-icon-option {
+  height: 32px;
+  min-width: 32px;
+  padding: 0 0.5rem;
+  border-radius: var(--rin-radius-sm);
+  border: 1px solid var(--rin-border);
+  background: var(--rin-surface);
+  color: var(--rin-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3125rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition:
+    background-color var(--rin-motion-fast),
+    border-color var(--rin-motion-fast),
+    color var(--rin-motion-fast);
+
+  &:hover {
+    background: var(--rin-surface-muted);
+    color: var(--rin-text);
+  }
+
+  &[data-selected="true"] {
+    border-color: var(--rin-accent);
+    background: color-mix(in srgb, var(--rin-accent) 10%, var(--rin-surface));
+    color: var(--rin-text);
+    font-weight: 600;
+  }
+}
+
+.mailbox-icon-option-text {
+  padding: 0 0.625rem;
+}
+
+.mailbox-color-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.mailbox-color-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: var(--swatch);
+  cursor: pointer;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+
+  &[data-selected="true"] {
+    outline-color: var(--rin-accent);
+  }
+}
+
+/* Setup & Diagnostics Dialog (flat) */
+.mailbox-diag-panel {
+  border: 1px solid var(--rin-border);
+  border-radius: var(--rin-radius-md);
+  padding: 0.75rem 0.875rem;
+  background: color-mix(in srgb, var(--rin-surface-muted) 22%, var(--rin-surface));
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.mailbox-diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5625rem;
+}
+
+.mailbox-diag-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.mailbox-diag-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.125rem;
+  flex-shrink: 0;
+
+  &[data-tone="success"] {
+    color: var(--rin-success);
+  }
+  &[data-tone="warning"] {
+    color: var(--rin-warning);
+  }
+  &[data-tone="danger"] {
+    color: var(--rin-danger);
+  }
+}
+
+.mailbox-diag-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.mailbox-diag-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--rin-text);
+}
+
+.mailbox-diag-sub {
+  font-size: 0.75rem;
+  color: var(--rin-text-muted);
+  line-height: 1.45;
+  word-break: break-word;
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.75rem;
+    color: var(--rin-text);
+  }
+}
+
+.mailbox-flat-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--rin-radius-md);
+  border: 1px solid var(--rin-border);
+  background: var(--rin-surface);
+  color: var(--rin-text-muted);
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 0.125rem;
+  }
+}
+
+.mailbox-setup-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.mailbox-setup-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--rin-radius-md);
+  border: 1px solid var(--rin-border);
+  background: var(--rin-surface);
+}
+
+.mailbox-setup-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--rin-accent);
+  color: var(--rin-accent-foreground);
+}
