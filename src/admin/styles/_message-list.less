@@ -93,7 +93,6 @@
   flex-direction: column;
   gap: 0.1875rem;
   padding: 0.75rem 0.875rem;
-  border-left: 2px solid transparent;
   border-bottom: 1px solid color-mix(in srgb, var(--rin-border) 70%, transparent);
   cursor: pointer;
   transition: background-color var(--rin-motion-fast);
@@ -116,7 +115,6 @@
 
   &[data-active="true"] {
     background: color-mix(in srgb, var(--rin-accent) 7%, var(--rin-surface));
-    border-left-color: var(--rin-accent);
   }
 
   &[data-selecting="true"] {
@@ -130,8 +128,7 @@
   }
 
   &[data-selected="true"] {
-    background: color-mix(in srgb, var(--rin-accent) 9%, var(--rin-surface));
-    border-left-color: var(--rin-accent);
+    background: color-mix(in srgb, var(--rin-accent) 10%, var(--rin-surface));
   }
 }
 
