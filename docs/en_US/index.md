@@ -6,7 +6,7 @@
 
 ```text
 plugin-mailbox/
-├── rin-plugin.json
+├── rin.plugin.json
 ├── package.json
 ├── README.md
 ├── docs/
