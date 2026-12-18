@@ -9,7 +9,7 @@ import {
   loadAttachmentBinary,
   readMessageAttachments,
 } from "./attachments.ts";
-import { ensureMailboxTables } from "./migrations.ts";
+import { ensureMailboxTables } from "../migrations.ts";
 import { normalizeEmailAddress, parseAddressHeader } from "./mime-decode.ts";
 import { checkEmailRoutingStatus, readInboundTelemetry } from "./routing-check.ts";
 import {

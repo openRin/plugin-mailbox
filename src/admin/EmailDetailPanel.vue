@@ -14,7 +14,7 @@ import {
 import { computed, ref, watch } from "vue";
 import { mailboxApi } from "./api.ts";
 import { formatBytes, formatFullDateTime, getSenderInitial } from "./format.ts";
-import type { MailboxAttachmentDTO, MailboxMessageDetailDTO, MailboxSummaryDTO } from "./types.ts";
+import type { MailboxAttachmentDTO, MailboxMessageDetailDTO, MailboxSummaryDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

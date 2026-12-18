@@ -7,10 +7,10 @@ import type {
   EmailHandlerContext,
   InboundEmailMessage,
 } from "@openrin/plugin-kernel/server";
-import { decodeRfc2047, normalizeEmailAddress } from "../mime-decode.ts";
-import { parseInboundEmail } from "../mime-parser.ts";
+import { decodeRfc2047, normalizeEmailAddress } from "../server/mime-decode.ts";
+import { parseInboundEmail } from "../server/mime-parser.ts";
 import { ensureMailboxTables } from "../migrations.ts";
-import { createMailboxRoutes } from "../routes.ts";
+import { createMailboxRoutes } from "../server/routes.ts";
 import mailboxServerPlugin from "../server.ts";
 
 function createTestD1(sqlite: Database): RinD1Database {

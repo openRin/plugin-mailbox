@@ -23,7 +23,7 @@ import {
 } from "lucide-vue-next";
 import { computed } from "vue";
 import { formatSmartDate } from "./format.ts";
-import type { MailboxMessageListItemDTO, MailboxSummaryDTO } from "./types.ts";
+import type { MailboxMessageListItemDTO, MailboxSummaryDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

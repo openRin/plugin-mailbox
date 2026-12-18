@@ -9,7 +9,7 @@ import {
 import { BookOpen, Copy, MoreVertical, Palette, Pencil, Plus, Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 import { getMailboxInitial, resolveMailboxIcon } from "./mailbox-icons.ts";
-import type { MailboxRoutingStatusDTO, MailboxSummaryDTO } from "./types.ts";
+import type { MailboxRoutingStatusDTO, MailboxSummaryDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

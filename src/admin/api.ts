@@ -6,7 +6,7 @@ import type {
   MailboxMessageListItemDTO,
   MailboxRoutingStatusDTO,
   MailboxSummaryDTO,
-} from "./types.ts";
+} from "../server/types.ts";
 
 const BASE = "/api/v1/admin/mailbox";
 

@@ -3,7 +3,7 @@ import { RinButton, RinCode, RinColumn, RinDialog, RinRow } from "@openrin/ui";
 import { AlertTriangle, CheckCircle2, Info, RefreshCw, XCircle } from "lucide-vue-next";
 import { computed } from "vue";
 import { formatFullDateTime } from "./format.ts";
-import type { MailboxRoutingStatusDTO } from "./types.ts";
+import type { MailboxRoutingStatusDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

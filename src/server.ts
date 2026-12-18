@@ -1,10 +1,10 @@
 import { defineServerPlugin } from "@openrin/plugin-kernel/server";
-import { saveMessageAttachments } from "./attachments.ts";
+import { saveMessageAttachments } from "./server/attachments.ts";
 import { ensureMailboxTables, MAILBOX_MIGRATIONS } from "./migrations.ts";
-import { normalizeEmailAddress } from "./mime-decode.ts";
-import { parseInboundEmail } from "./mime-parser.ts";
-import { recordInboundTelemetry } from "./routing-check.ts";
-import { createMailboxRoutes } from "./routes.ts";
+import { normalizeEmailAddress } from "./server/mime-decode.ts";
+import { parseInboundEmail } from "./server/mime-parser.ts";
+import { recordInboundTelemetry } from "./server/routing-check.ts";
+import { createMailboxRoutes } from "./server/routes.ts";
 
 export const mailboxServerPlugin = defineServerPlugin({
   id: "mailbox",

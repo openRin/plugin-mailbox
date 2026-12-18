@@ -13,7 +13,7 @@ import {
   type MailboxColorId,
   type MailboxIconId,
   type MailboxSummaryDTO,
-} from "./types.ts";
+} from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

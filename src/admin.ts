@@ -1,8 +1,8 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { Mail } from "lucide-vue-next";
-import { MAILBOX_MESSAGES } from "./i18n.ts";
-import "./mailbox.less";
-import { setMailboxLocaleSource } from "./use-mailbox-i18n.ts";
+import { MAILBOX_MESSAGES } from "./admin/i18n.ts";
+import "./admin/mailbox.less";
+import { setMailboxLocaleSource } from "./admin/use-mailbox-i18n.ts";
 
 function flattenMessages(
   obj: Record<string, unknown>,
@@ -33,7 +33,7 @@ export const mailboxAdminPlugin = defineAdminPlugin({
       admin.addRoute({
         path: "/mailbox",
         name: "mailbox",
-        component: () => import("./MailboxPage.vue"),
+        component: () => import("./admin/MailboxPage.vue"),
         meta: { titleKey: "plugin.mailbox.nav", adminOnly: true, wide: true, flush: true, skeleton: "list" },
       }),
     );

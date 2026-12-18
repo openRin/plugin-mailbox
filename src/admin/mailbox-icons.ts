@@ -15,7 +15,7 @@ import {
   CreditCard,
 } from "lucide-vue-next";
 import type { Component } from "vue";
-import type { MailboxColorId, MailboxIconId } from "./types.ts";
+import type { MailboxColorId, MailboxIconId } from "../server/types.ts";
 
 export const MAILBOX_LUCIDE_ICONS: Record<
   Exclude<MailboxIconId, "" | "letter">,

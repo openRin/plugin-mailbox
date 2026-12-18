@@ -2,7 +2,7 @@
 import { RinButton, RinRow } from "@openrin/ui";
 import { AlertTriangle, Copy, RefreshCw, ShieldAlert, X } from "lucide-vue-next";
 import { computed } from "vue";
-import type { MailboxRoutingStatusDTO } from "./types.ts";
+import type { MailboxRoutingStatusDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

@@ -14,7 +14,7 @@ import type {
   MailboxMessageListItemDTO,
   MailboxRoutingStatusDTO,
   MailboxSummaryDTO,
-} from "./types.ts";
+} from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const { t } = useMailboxI18n();
