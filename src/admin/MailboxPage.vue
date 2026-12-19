@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import "./mailbox.less";
 import { RinButton, RinColumn, RinRow, RinSkeleton } from "@openrin/ui";
 import { BookOpen, Mail, Plus } from "lucide-vue-next";
 import EmailDetailPanel from "./EmailDetailPanel.vue";
