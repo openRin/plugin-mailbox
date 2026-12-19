@@ -1,0 +1,23 @@
+name: Stress Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run test:stress --summary=.stress-summary.md
+      - name: Append stress summary
+        if: always() && hashFiles('.stress-summary.md') != ''
+        run: cat .stress-summary.md >> "$GITHUB_STEP_SUMMARY"
