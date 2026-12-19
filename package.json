@@ -19,7 +19,8 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "test:stress": "bun scripts/stress-test.ts"
   },
   "peerDependencies": {
     "@openrin/contracts": "^1.0.1-alpha20",
