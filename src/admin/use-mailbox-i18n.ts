@@ -1,35 +1,65 @@
 import { computed, ref } from "vue";
+import type { MailboxKey, MailboxLocaleCode, MailboxShortKey } from "./i18n.ts";
 import {
-  MAILBOX_MESSAGES,
-  type MailboxKey,
-  type MailboxLocaleCode,
-  type MailboxShortKey,
-} from "./i18n.ts";
+  loadMailboxDict,
+  MAILBOX_NAV_LABELS,
+  type MailboxDictionary,
+  resolveMailboxLocaleCode,
+} from "./locale-loader.ts";
 
 const fallbackLocale = ref<string>("en");
 let externalLocale: { readonly value: string } | null = null;
+const loadedDicts = ref<Partial<Record<MailboxLocaleCode, MailboxDictionary>>>({});
+const inFlight = new Map<MailboxLocaleCode, Promise<MailboxDictionary>>();
 
 export function setMailboxLocaleSource(locale: { readonly value: string }): void {
   externalLocale = locale;
 }
 
-function resolveLocaleCode(raw: string): MailboxLocaleCode {
-  if (raw in MAILBOX_MESSAGES) return raw as MailboxLocaleCode;
-  if (raw.startsWith("zh-TW") || raw.startsWith("zh-HK")) return "zh-TW";
-  if (raw.startsWith("zh")) return "zh-CN";
-  if (raw.startsWith("ja")) return "ja";
-  return "en";
+export function registerMailboxDict(locale: string, dict: MailboxDictionary): void {
+  const code = resolveMailboxLocaleCode(locale);
+  if (loadedDicts.value[code] === dict) return;
+  loadedDicts.value = { ...loadedDicts.value, [code]: dict };
+}
+
+export function preloadMailboxLocale(locale?: string): Promise<MailboxDictionary> {
+  const code = resolveMailboxLocaleCode(locale ?? externalLocale?.value ?? fallbackLocale.value);
+  const existing = loadedDicts.value[code];
+  if (existing) return Promise.resolve(existing);
+  const pending = inFlight.get(code);
+  if (pending) return pending;
+
+  const task = loadMailboxDict(code)
+    .then((dict) => {
+      registerMailboxDict(code, dict);
+      return dict;
+    })
+    .finally(() => {
+      inFlight.delete(code);
+    });
+  inFlight.set(code, task);
+  return task;
 }
 
 export function useMailboxI18n() {
-  const locale = computed(() => resolveLocaleCode(externalLocale?.value ?? fallbackLocale.value));
+  const locale = computed(() => resolveMailboxLocaleCode(externalLocale?.value ?? fallbackLocale.value));
+  if (!loadedDicts.value[locale.value]) {
+    void preloadMailboxLocale(locale.value);
+  }
 
   function t(key: MailboxKey, params?: Record<string, string | number>): string {
-    const dict = MAILBOX_MESSAGES[locale.value].plugin.mailbox;
+    const code = locale.value;
+    const dict = loadedDicts.value[code];
+    if (!dict) {
+      void preloadMailboxLocale(code);
+    }
     const shortKey = (
       key.startsWith("plugin.mailbox.") ? key.slice("plugin.mailbox.".length) : key
     ) as MailboxShortKey;
-    let text: string = dict[shortKey] ?? MAILBOX_MESSAGES.en.plugin.mailbox[shortKey];
+    let text =
+      dict?.[shortKey] ??
+      loadedDicts.value.en?.[shortKey] ??
+      (shortKey === "nav" ? MAILBOX_NAV_LABELS[code] : "");
     if (params) {
       for (const [k, v] of Object.entries(params)) {
         text = text.replaceAll(`{{${k}}}`, String(v));

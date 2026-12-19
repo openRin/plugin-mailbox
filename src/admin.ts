@@ -1,23 +1,20 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { Mail } from "lucide-vue-next";
-import { MAILBOX_MESSAGES } from "./admin/i18n.ts";
-import "./admin/mailbox.less";
-import { setMailboxLocaleSource } from "./admin/use-mailbox-i18n.ts";
+import {
+  loadMailboxDict,
+  MAILBOX_NAV_LABELS,
+} from "./admin/locale-loader.ts";
+import {
+  registerMailboxDict,
+  setMailboxLocaleSource,
+} from "./admin/use-mailbox-i18n.ts";
 
-function flattenMessages(
-  obj: Record<string, unknown>,
-  prefix = "",
-  out: Record<string, string> = {},
-): Record<string, string> {
-  for (const [k, v] of Object.entries(obj)) {
-    const key = prefix ? `${prefix}.${k}` : k;
-    if (typeof v === "string") {
-      out[key] = v;
-    } else if (v && typeof v === "object" && !Array.isArray(v)) {
-      flattenMessages(v as Record<string, unknown>, key, out);
-    }
-  }
-  return out;
+type AdminLocaleLoader = (
+  locale: string,
+) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void;
+
+interface AdminWithLocaleLoader {
+  addLocaleLoader?: (loader: AdminLocaleLoader) => () => void;
 }
 
 export const mailboxAdminPlugin = defineAdminPlugin({
@@ -26,9 +23,34 @@ export const mailboxAdminPlugin = defineAdminPlugin({
   apply(ctx) {
     const admin = ctx.require("admin");
     setMailboxLocaleSource(admin.locale);
-    for (const [locale, messages] of Object.entries(MAILBOX_MESSAGES)) {
-      ctx.onDispose(admin.addMessages(locale, flattenMessages(messages as Record<string, unknown>)));
+
+    for (const [locale, nav] of Object.entries(MAILBOX_NAV_LABELS)) {
+      ctx.onDispose(admin.addMessages(locale, { "plugin.mailbox.nav": nav }));
     }
+
+    let disposed = false;
+    ctx.onDispose(() => {
+      disposed = true;
+    });
+
+    const loadMailboxLocale = async (locale: string): Promise<Record<string, unknown> | void> => {
+      const dict = await loadMailboxDict(locale);
+      if (disposed) return;
+      registerMailboxDict(locale, dict);
+      return { plugin: { mailbox: dict } };
+    };
+
+    const loaderCapable = admin as typeof admin & AdminWithLocaleLoader;
+    if (typeof loaderCapable.addLocaleLoader === "function") {
+      ctx.onDispose(loaderCapable.addLocaleLoader(loadMailboxLocale));
+    } else {
+      const initialLocale = admin.locale.value;
+      void loadMailboxLocale(initialLocale).then((messages) => {
+        if (disposed || !messages) return;
+        ctx.onDispose(admin.addMessages(initialLocale, messages));
+      });
+    }
+
     ctx.onDispose(
       admin.addRoute({
         path: "/mailbox",

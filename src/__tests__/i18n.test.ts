@@ -3,7 +3,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ref } from "vue";
 import { MAILBOX_MESSAGES, type MailboxLocaleCode } from "../admin/i18n.ts";
-import { setMailboxLocaleSource, useMailboxI18n } from "../admin/use-mailbox-i18n.ts";
+import {
+  loadMailboxLocale,
+  MAILBOX_NAV_LABELS,
+  resolveMailboxLocaleCode,
+} from "../admin/locale-loader.ts";
+import {
+  preloadMailboxLocale,
+  setMailboxLocaleSource,
+  useMailboxI18n,
+} from "../admin/use-mailbox-i18n.ts";
 
 describe("mailbox admin i18n", () => {
   const locales = Object.keys(MAILBOX_MESSAGES) as MailboxLocaleCode[];
@@ -44,26 +53,48 @@ describe("mailbox admin i18n", () => {
     }
   });
 
-  test("useMailboxI18n resolves locales, supports prefixed keys, and interpolates params", () => {
+  test("MAILBOX_NAV_LABELS matches dictionary nav labels across all locales", () => {
+    for (const loc of locales) {
+      expect(MAILBOX_NAV_LABELS[loc]).toBe(MAILBOX_MESSAGES[loc].plugin.mailbox.nav);
+    }
+  });
+
+  test("loadMailboxLocale lazily loads only the requested locale dictionary", async () => {
+    expect(resolveMailboxLocaleCode("zh-HK")).toBe("zh-TW");
+    expect(resolveMailboxLocaleCode("ja-JP")).toBe("ja");
+    expect(resolveMailboxLocaleCode("fr-FR")).toBe("en");
+
+    for (const loc of locales) {
+      const loaded = await loadMailboxLocale(loc);
+      expect(loaded).toEqual(MAILBOX_MESSAGES[loc]);
+    }
+  });
+
+  test("useMailboxI18n resolves locales, supports prefixed keys, and interpolates params", async () => {
     const loc = ref("zh-CN");
     setMailboxLocaleSource(loc);
     const { locale, t } = useMailboxI18n();
 
     expect(locale.value).toBe("zh-CN");
     expect(t("nav")).toBe("邮箱收件箱");
+    await preloadMailboxLocale("zh-CN");
+    expect(t("nav")).toBe("邮箱收件箱");
     expect(t("plugin.mailbox.nav")).toBe("邮箱收件箱");
     expect(t("messageCount", { count: 5 })).toBe("5 封邮件");
 
     loc.value = "zh-HK";
     expect(locale.value).toBe("zh-TW");
+    await preloadMailboxLocale("zh-HK");
     expect(t("nav")).toBe("信箱收件匣");
 
     loc.value = "ja-JP";
     expect(locale.value).toBe("ja");
+    await preloadMailboxLocale("ja-JP");
     expect(t("nav")).toBe("メールボックス");
 
     loc.value = "fr-FR";
     expect(locale.value).toBe("en");
+    await preloadMailboxLocale("fr-FR");
     expect(t("messageCount", { count: 2 })).toBe("2 messages");
 
     // Compile-time enforcement: invalid or removed keys must fail tsc --noEmit.
