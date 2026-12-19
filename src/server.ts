@@ -1,3 +1,4 @@
+import type { RinD1Database } from "@openrin/contracts";
 import { defineServerPlugin, type QueueService } from "@openrin/plugin-kernel/server";
 import { saveMessageAttachments } from "./server/attachments.ts";
 import {
@@ -6,10 +7,24 @@ import {
   normalizeBatchDeleteIds,
 } from "./server/batch-delete.ts";
 import { ensureMailboxTables, MAILBOX_MIGRATIONS } from "./migrations.ts";
+import { isMissingSchemaError, runD1WithRetry } from "./server/d1-retry.ts";
 import { normalizeEmailAddress } from "./server/mime-decode.ts";
 import { parseInboundEmail } from "./server/mime-parser.ts";
 import { recordInboundTelemetry } from "./server/routing-check.ts";
 import { createMailboxRoutes } from "./server/routes.ts";
+
+async function runWithSchemaBootstrap<T>(
+  db: RinD1Database,
+  fn: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await runD1WithRetry(fn);
+  } catch (err) {
+    if (!isMissingSchemaError(err)) throw err;
+    await ensureMailboxTables(db);
+    return await runD1WithRetry(fn);
+  }
+}
 
 export const mailboxServerPlugin = defineServerPlugin({
   id: "mailbox",
@@ -68,7 +83,6 @@ export const mailboxServerPlugin = defineServerPlugin({
 
     ctx.onDispose(
       email.register("mailbox:receive", async ({ db, env, message }) => {
-        await ensureMailboxTables(db);
         const nowIso = new Date().toISOString();
         const recipient = normalizeEmailAddress(message.to);
         const domain = recipient.split("@")[1] ?? "";
@@ -82,10 +96,12 @@ export const mailboxServerPlugin = defineServerPlugin({
           message.setReject("Invalid recipient address");
           return;
         }
-        const mailbox = await db
-          .prepare("SELECT id, enabled FROM plugin_mailbox_mailboxes WHERE address = ? LIMIT 1")
-          .bind(recipient)
-          .first<{ id: number; enabled: number }>();
+        const mailbox = await runWithSchemaBootstrap(db, () =>
+          db
+            .prepare("SELECT id, enabled FROM plugin_mailbox_mailboxes WHERE address = ? LIMIT 1")
+            .bind(recipient)
+            .first<{ id: number; enabled: number }>(),
+        );
         if (!mailbox) {
           await recordInboundTelemetry(db, {
             to: recipient,
@@ -113,33 +129,35 @@ export const mailboxServerPlugin = defineServerPlugin({
           contentType: att.contentType,
           size: att.size,
         }));
-        const inserted = await db
-          .prepare(
-            `INSERT INTO plugin_mailbox_messages (
-              mailbox_id, message_id, from_address, from_name, to_address,
-              cc_json, reply_to, subject, snippet, text_body, html_body,
-              headers_json, attachments_json, raw_size, is_read, received_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-            RETURNING id`,
-          )
-          .bind(
-            mailbox.id,
-            parsed.messageId,
-            parsed.fromAddress,
-            parsed.fromName,
-            parsed.toAddress,
-            JSON.stringify(parsed.cc),
-            parsed.replyTo,
-            parsed.subject,
-            parsed.snippet,
-            parsed.textBody,
-            parsed.htmlBody,
-            JSON.stringify(parsed.headers),
-            JSON.stringify(attachmentMeta),
-            parsed.rawSize,
-            nowIso,
-          )
-          .first<{ id: number }>();
+        const inserted = await runWithSchemaBootstrap(db, () =>
+          db
+            .prepare(
+              `INSERT INTO plugin_mailbox_messages (
+                mailbox_id, message_id, from_address, from_name, to_address,
+                cc_json, reply_to, subject, snippet, text_body, html_body,
+                headers_json, attachments_json, raw_size, is_read, received_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+              RETURNING id`,
+            )
+            .bind(
+              mailbox.id,
+              parsed.messageId,
+              parsed.fromAddress,
+              parsed.fromName,
+              parsed.toAddress,
+              JSON.stringify(parsed.cc),
+              parsed.replyTo,
+              parsed.subject,
+              parsed.snippet,
+              parsed.textBody,
+              parsed.htmlBody,
+              JSON.stringify(parsed.headers),
+              JSON.stringify(attachmentMeta),
+              parsed.rawSize,
+              nowIso,
+            )
+            .first<{ id: number }>(),
+        );
 
         if (inserted?.id && parsed.attachments.length > 0) {
           await saveMessageAttachments(
