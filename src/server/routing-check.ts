@@ -33,6 +33,10 @@ function normalizeMxData(raw: string): string {
   return host.replace(/\.+$/, "").toLowerCase();
 }
 
+async function cancelResponseBody(res: Response): Promise<void> {
+  await res.body?.cancel().catch(() => {});
+}
+
 async function checkDomainMx(
   domain: string,
   fetchFn: typeof fetch,
@@ -46,6 +50,7 @@ async function checkDomainMx(
       },
     );
     if (!res.ok) {
+      await cancelResponseBody(res);
       return { mxStatus: "error", mxRecords: [], error: `DoH HTTP ${res.status}` };
     }
     const json = (await res.json()) as {
@@ -88,31 +93,39 @@ async function checkCloudflareApiRouting(
     if (zonesRes.ok) {
       const zonesJson = (await zonesRes.json()) as CfApiEnvelope<Array<{ id?: string }>>;
       zoneId = zonesJson.result?.[0]?.id ?? "";
+    } else {
+      await cancelResponseBody(zonesRes);
     }
     if (!zoneId && envZoneId) {
       zoneId = envZoneId;
     }
     if (!zoneId) return { checked: false };
 
+    const encodedZoneId = encodeURIComponent(zoneId);
     const [settingsRes, rulesRes] = await Promise.all([
-      fetchFn(`https://api.cloudflare.com/client/v4/zones/${zoneId}/email/routing`, {
+      fetchFn(`https://api.cloudflare.com/client/v4/zones/${encodedZoneId}/email/routing`, {
         headers,
         signal: AbortSignal.timeout(3000),
       }),
-      fetchFn(`https://api.cloudflare.com/client/v4/zones/${zoneId}/email/routing/rules`, {
+      fetchFn(`https://api.cloudflare.com/client/v4/zones/${encodedZoneId}/email/routing/rules`, {
         headers,
         signal: AbortSignal.timeout(3000),
       }),
     ]);
 
-    if (!settingsRes.ok && !rulesRes.ok) return { checked: false };
+    if (!settingsRes.ok && !rulesRes.ok) {
+      await Promise.all([cancelResponseBody(settingsRes), cancelResponseBody(rulesRes)]);
+      return { checked: false };
+    }
 
-    const settingsJson = settingsRes.ok
-      ? ((await settingsRes.json()) as CfApiEnvelope<{ enabled?: boolean }>)
-      : null;
-    const rulesJson = rulesRes.ok
-      ? ((await rulesRes.json()) as CfApiEnvelope<CfEmailRule[]>)
-      : null;
+    const [settingsJson, rulesJson] = await Promise.all([
+      settingsRes.ok
+        ? (settingsRes.json() as Promise<CfApiEnvelope<{ enabled?: boolean }>>)
+        : cancelResponseBody(settingsRes).then(() => null),
+      rulesRes.ok
+        ? (rulesRes.json() as Promise<CfApiEnvelope<CfEmailRule[]>>)
+        : cancelResponseBody(rulesRes).then(() => null),
+    ]);
 
     const workerTargets = new Set<string>();
     for (const rule of rulesJson?.result ?? []) {

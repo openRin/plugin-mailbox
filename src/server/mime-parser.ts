@@ -13,6 +13,7 @@ import {
 const MAX_PARSE_BYTES = 10 * 1024 * 1024;
 const MAX_MULTIPART_DEPTH = 8;
 const MAX_ATTACHMENTS = 24;
+export const MAX_MIME_PARTS = 128;
 
 export interface ParsedAttachmentMeta {
   filename: string;
@@ -46,6 +47,7 @@ interface MimePartAccumulator {
   textBodies: string[];
   htmlBodies: string[];
   attachments: ParsedAttachment[];
+  partCount: number;
 }
 
 function parseHeadersBlock(rawHeaders: string): Map<string, string> {
@@ -133,7 +135,8 @@ function walkMimeEntity(
   acc: MimePartAccumulator,
   depth = 0,
 ): void {
-  if (depth > MAX_MULTIPART_DEPTH) return;
+  if (depth > MAX_MULTIPART_DEPTH || acc.partCount >= MAX_MIME_PARTS) return;
+  acc.partCount += 1;
   const { rawHeaders, body } = splitHeaderAndBody(rawEntity);
   const headers = parseHeadersBlock(rawHeaders);
   const contentTypeRaw = headers.get("content-type") ?? "text/plain; charset=utf-8";
@@ -147,6 +150,7 @@ function walkMimeEntity(
     if (!boundary) return;
     const segments = body.split(`--${boundary}`);
     for (let i = 1; i < segments.length; i += 1) {
+      if (acc.partCount >= MAX_MIME_PARTS) break;
       const seg = segments[i]!;
       if (seg.startsWith("--")) break;
       const trimmed = seg.replace(/^\r?\n/, "").replace(/\r?\n$/, "");
@@ -199,30 +203,72 @@ function walkMimeEntity(
   }
 }
 
-function fallbackStripUnsafeHtml(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/<(?:iframe|object|embed|form)[\s\S]*?>[\s\S]*?<\/(?:iframe|object|embed|form)>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/(href|src)\s*=\s*(?:"javascript:[^"]*"|'javascript:[^']*')/gi, '$1="#"');
+function isTagBoundary(code: number): boolean {
+  return Number.isNaN(code) || code <= 32 || code === 62 || code === 47;
+}
+
+function matchesAsciiInsensitive(str: string, pos: number, target: string): boolean {
+  if (pos + target.length > str.length) return false;
+  for (let i = 0; i < target.length; i += 1) {
+    const code = str.charCodeAt(pos + i);
+    const lower = code >= 65 && code <= 90 ? code + 32 : code;
+    if (lower !== target.charCodeAt(i)) return false;
+  }
+  return true;
+}
+
+function skipRawTextBlock(html: string, tagName: "script" | "style", openEnd: number): number {
+  const closeToken = `</${tagName}`;
+  let searchPos = openEnd;
+  while (searchPos < html.length) {
+    const closeIdx = html.indexOf("<", searchPos);
+    if (closeIdx === -1) return html.length;
+    const afterName = closeIdx + closeToken.length;
+    if (matchesAsciiInsensitive(html, closeIdx, closeToken) && isTagBoundary(html.charCodeAt(afterName))) {
+      const closeGt = html.indexOf(">", afterName);
+      return closeGt === -1 ? html.length : closeGt + 1;
+    }
+    searchPos = closeIdx + 1;
+  }
+  return html.length;
+}
+
+function stripHtmlToText(html: string): string {
+  const len = html.length;
+  const parts: string[] = [];
+  let i = 0;
+  while (i < len) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) {
+      parts.push(html.slice(i));
+      break;
+    }
+    if (lt > i) parts.push(html.slice(i, lt));
+    const gt = html.indexOf(">", lt + 1);
+    if (gt === -1) break;
+    if (matchesAsciiInsensitive(html, lt, "<script") && isTagBoundary(html.charCodeAt(lt + 7))) {
+      i = skipRawTextBlock(html, "script", gt + 1);
+    } else if (matchesAsciiInsensitive(html, lt, "<style") && isTagBoundary(html.charCodeAt(lt + 6))) {
+      i = skipRawTextBlock(html, "style", gt + 1);
+    } else {
+      i = gt + 1;
+    }
+    parts.push(" ");
+  }
+  return parts.join("");
 }
 
 async function sanitizeEmailHtml(html: string): Promise<string> {
   if (!html.trim()) return "";
   try {
-    return await sanitizeRenderedHtml(fallbackStripUnsafeHtml(html));
+    return await sanitizeRenderedHtml(html);
   } catch {
-    return fallbackStripUnsafeHtml(html);
+    return "";
   }
 }
 
 export function buildEmailSnippet(textBody: string, htmlBody: string): string {
-  const source = textBody.trim()
-    ? textBody
-    : htmlBody
-        .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, " ")
-        .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, " ")
-        .replace(/<[^>]+>/g, " ");
+  const source = textBody.trim() ? textBody : stripHtmlToText(htmlBody);
   const collapsed = source.replace(/\s+/g, " ").trim();
   return collapsed.length > 220 ? `${collapsed.slice(0, 217)}...` : collapsed;
 }
@@ -245,7 +291,7 @@ export async function parseInboundEmail(message: InboundEmailMessage): Promise<P
     headersObj[key] = decodeRfc2047(value);
   });
 
-  const acc: MimePartAccumulator = { textBodies: [], htmlBodies: [], attachments: [] };
+  const acc: MimePartAccumulator = { textBodies: [], htmlBodies: [], attachments: [], partCount: 0 };
   if (message.rawSize <= MAX_PARSE_BYTES) {
     const buf = await new Response(message.raw).arrayBuffer();
     const rawText = new TextDecoder("latin1").decode(buf);
