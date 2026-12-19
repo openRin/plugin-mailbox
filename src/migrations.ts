@@ -48,9 +48,32 @@ const MAILBOX_SCHEMA_STATEMENTS = [
   content_base64 TEXT DEFAULT '' NOT NULL,
   created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 )`,
+  "CREATE INDEX IF NOT EXISTS plugin_mailbox_messages_mailbox_received_read_idx ON plugin_mailbox_messages (mailbox_id, received_at DESC, id DESC, is_read)",
+  "CREATE INDEX IF NOT EXISTS plugin_mailbox_messages_unread_received_idx ON plugin_mailbox_messages (mailbox_id, received_at DESC, id DESC) WHERE is_read = 0",
+  "CREATE INDEX IF NOT EXISTS plugin_mailbox_attachments_msg_idx ON plugin_mailbox_attachments (message_id, id)",
+  "CREATE INDEX IF NOT EXISTS plugin_mailbox_attachments_r2_key_idx ON plugin_mailbox_attachments (message_id, storage_key) WHERE storage_key != ''",
+] as const;
+
+const LEGACY_INDEX_DROP_STATEMENTS = [
+  "DROP INDEX IF EXISTS plugin_mailbox_messages_mailbox_read_idx",
+  "DROP INDEX IF EXISTS plugin_mailbox_messages_mailbox_received_idx",
+] as const;
+
+const ENSURE_SCHEMA_STATEMENTS = [
+  MAILBOX_SCHEMA_STATEMENTS[0],
+  MAILBOX_SCHEMA_STATEMENTS[1],
+  MAILBOX_SCHEMA_STATEMENTS[2],
+  MAILBOX_SCHEMA_STATEMENTS[3],
+  ...LEGACY_INDEX_DROP_STATEMENTS,
+  MAILBOX_SCHEMA_STATEMENTS[4],
+  MAILBOX_SCHEMA_STATEMENTS[5],
+  MAILBOX_SCHEMA_STATEMENTS[6],
+  MAILBOX_SCHEMA_STATEMENTS[7],
+] as const;
+
+const V1_LEGACY_INDEX_STATEMENTS = [
   "CREATE INDEX IF NOT EXISTS plugin_mailbox_messages_mailbox_received_idx ON plugin_mailbox_messages (mailbox_id, received_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS plugin_mailbox_messages_mailbox_read_idx ON plugin_mailbox_messages (mailbox_id, is_read)",
-  "CREATE INDEX IF NOT EXISTS plugin_mailbox_attachments_msg_idx ON plugin_mailbox_attachments (message_id, id)",
 ] as const;
 
 const V1_SCHEMA_STATEMENTS = [
@@ -63,8 +86,8 @@ const V1_SCHEMA_STATEMENTS = [
   updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 )`,
   MAILBOX_SCHEMA_STATEMENTS[1],
-  MAILBOX_SCHEMA_STATEMENTS[3],
-  MAILBOX_SCHEMA_STATEMENTS[4],
+  V1_LEGACY_INDEX_STATEMENTS[0],
+  V1_LEGACY_INDEX_STATEMENTS[1],
 ] as const;
 
 const V2_MIGRATION_STATEMENTS = [
@@ -76,6 +99,13 @@ const V2_MIGRATION_STATEMENTS = [
 const V3_MIGRATION_STATEMENTS = [
   MAILBOX_SCHEMA_STATEMENTS[3],
   MAILBOX_SCHEMA_STATEMENTS[6],
+] as const;
+
+const V4_INDEX_OPTIMIZATION_STATEMENTS = [
+  ...LEGACY_INDEX_DROP_STATEMENTS,
+  MAILBOX_SCHEMA_STATEMENTS[4],
+  MAILBOX_SCHEMA_STATEMENTS[5],
+  MAILBOX_SCHEMA_STATEMENTS[7],
 ] as const;
 
 export const MAILBOX_MIGRATIONS: readonly PluginMigration[] = [
@@ -94,6 +124,11 @@ export const MAILBOX_MIGRATIONS: readonly PluginMigration[] = [
     ownedTables: ["plugin_mailbox_attachments"],
     sql: `${V3_MIGRATION_STATEMENTS.join(";\n")};`,
   },
+  {
+    name: "0004_mailbox_index_optimization.sql",
+    ownedTables: ["plugin_mailbox_messages", "plugin_mailbox_attachments"],
+    sql: `${V4_INDEX_OPTIMIZATION_STATEMENTS.join(";\n")};`,
+  },
 ];
 
 const ensuredDbs = new WeakSet<object>();
@@ -101,9 +136,9 @@ const inFlightEnsures = new WeakMap<object, Promise<void>>();
 
 async function runEnsureMailboxTables(db: RinD1Database): Promise<void> {
   if (typeof db.batch === "function") {
-    await db.batch(MAILBOX_SCHEMA_STATEMENTS.map((sql) => db.prepare(sql)));
+    await db.batch(ENSURE_SCHEMA_STATEMENTS.map((sql) => db.prepare(sql)));
   } else {
-    for (const sql of MAILBOX_SCHEMA_STATEMENTS) {
+    for (const sql of ENSURE_SCHEMA_STATEMENTS) {
       await db.prepare(sql).run();
     }
   }

@@ -1,30 +1,19 @@
-import type { RinD1Database } from "@openrin/contracts";
 import { defineServerPlugin, type QueueService } from "@openrin/plugin-kernel/server";
-import { saveMessageAttachments } from "./server/attachments.ts";
+import { prepareSaveMessageAttachments } from "./server/attachments.ts";
 import {
   deleteMessagesChunked,
   MAILBOX_BATCH_DELETE_TASK,
   normalizeBatchDeleteIds,
 } from "./server/batch-delete.ts";
 import { ensureMailboxTables, MAILBOX_MIGRATIONS } from "./migrations.ts";
-import { isMissingSchemaError, runD1WithRetry } from "./server/d1-retry.ts";
 import { normalizeEmailAddress } from "./server/mime-decode.ts";
 import { parseInboundEmail } from "./server/mime-parser.ts";
-import { recordInboundTelemetry } from "./server/routing-check.ts";
+import {
+  prepareInboundTelemetryStatements,
+  recordInboundTelemetry,
+} from "./server/routing-check.ts";
+import { withMailboxSchema } from "./server/routes-helpers.ts";
 import { createMailboxRoutes } from "./server/routes.ts";
-
-async function runWithSchemaBootstrap<T>(
-  db: RinD1Database,
-  fn: () => Promise<T>,
-): Promise<T> {
-  try {
-    return await runD1WithRetry(fn);
-  } catch (err) {
-    if (!isMissingSchemaError(err)) throw err;
-    await ensureMailboxTables(db);
-    return await runD1WithRetry(fn);
-  }
-}
 
 export const mailboxServerPlugin = defineServerPlugin({
   id: "mailbox",
@@ -96,7 +85,7 @@ export const mailboxServerPlugin = defineServerPlugin({
           message.setReject("Invalid recipient address");
           return;
         }
-        const mailbox = await runWithSchemaBootstrap(db, () =>
+        const mailbox = await withMailboxSchema(db, () =>
           db
             .prepare("SELECT id, enabled FROM plugin_mailbox_mailboxes WHERE address = ? LIMIT 1")
             .bind(recipient)
@@ -129,7 +118,7 @@ export const mailboxServerPlugin = defineServerPlugin({
           contentType: att.contentType,
           size: att.size,
         }));
-        const inserted = await runWithSchemaBootstrap(db, () =>
+        const inserted = await withMailboxSchema(db, () =>
           db
             .prepare(
               `INSERT INTO plugin_mailbox_messages (
@@ -159,21 +148,31 @@ export const mailboxServerPlugin = defineServerPlugin({
             .first<{ id: number }>(),
         );
 
-        if (inserted?.id && parsed.attachments.length > 0) {
-          await saveMessageAttachments(
-            db,
-            (env ?? {}) as Record<string, unknown>,
-            inserted.id,
-            parsed.attachments,
-          );
+        const attStmts =
+          inserted?.id && parsed.attachments.length > 0
+            ? await prepareSaveMessageAttachments(
+                db,
+                (env ?? {}) as Record<string, unknown>,
+                inserted.id,
+                parsed.attachments,
+              )
+            : [];
+        if (attStmts.length > 0) {
+          const telemetryStmts = prepareInboundTelemetryStatements(db, {
+            to: recipient,
+            domain,
+            status: "accepted",
+            nowIso,
+          });
+          await withMailboxSchema(db, () => db.batch([...attStmts, ...telemetryStmts]));
+        } else {
+          await recordInboundTelemetry(db, {
+            to: recipient,
+            domain,
+            status: "accepted",
+            nowIso,
+          }).catch(() => {});
         }
-
-        await recordInboundTelemetry(db, {
-          to: recipient,
-          domain,
-          status: "accepted",
-          nowIso,
-        }).catch(() => {});
       }),
     );
   },

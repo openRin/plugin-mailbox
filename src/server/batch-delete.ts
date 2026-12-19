@@ -45,13 +45,15 @@ export async function deleteMessagesChunked(
 
   await cleanupAttachmentsR2ByMessages(db, env, uniqueIds);
 
-  let deletedCount = 0;
-  for (const idChunk of chunkArray(uniqueIds, D1_IN_CLAUSE_CHUNK_SIZE)) {
+  const stmts = chunkArray(uniqueIds, D1_IN_CLAUSE_CHUNK_SIZE).map((idChunk) => {
     const placeholders = idChunk.map(() => "?").join(", ");
-    const removed = await db
+    return db
       .prepare(`DELETE FROM plugin_mailbox_messages WHERE id IN (${placeholders}) RETURNING id`)
-      .bind(...idChunk)
-      .all<{ id: number }>();
+      .bind(...idChunk);
+  });
+  const results = await db.batch<{ id: number }>(stmts);
+  let deletedCount = 0;
+  for (const removed of results) {
     deletedCount += (removed.results ?? []).length;
   }
   return deletedCount;

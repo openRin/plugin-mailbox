@@ -171,8 +171,8 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
       await receive({ db: freshProxy.db, env: {}, message: msg, execCtx: {} });
       expect(msg.rejectedReason).toBeNull();
       expect(freshProxy.ddlCount()).toBe(0);
-      // Telemetry executed in a single db.batch of 5 statements
-      expect(freshProxy.batchSizes).toEqual([5]);
+      // Telemetry executed in a single db.batch of 2 statements (multi-row upsert + atomic increment)
+      expect(freshProxy.batchSizes).toEqual([2]);
     }
 
     const row = sqlite
@@ -195,9 +195,9 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     await receive({ db: tracked.db, env: {}, message: msg, execCtx: {} });
 
     expect(msg.rejectedReason).toBe("Mailbox does not exist or is disabled");
-    // Batched schema creation (7 statements) + PRAGMA table_info = 8 DDL statements once
-    expect(tracked.ddlCount()).toBe(8);
-    expect(tracked.batchSizes[0]).toBe(7);
+    // Batched schema creation (10 statements) + PRAGMA table_info = 11 DDL statements once
+    expect(tracked.ddlCount()).toBe(11);
+    expect(tracked.batchSizes[0]).toBe(10);
 
     // Subsequent inbound email on the same DB uses 0 DDL statements
     tracked.reset();
@@ -228,7 +228,7 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     const msg = makeMessage("i@xeu.life", "Partial schema");
     await receive({ db: tracked.db, env: {}, message: msg, execCtx: {} });
     expect(msg.rejectedReason).toBeNull();
-    expect(tracked.ddlCount()).toBe(8);
+    expect(tracked.ddlCount()).toBe(11);
 
     const inserted = sqlite
       .prepare("SELECT subject FROM plugin_mailbox_messages")
@@ -308,7 +308,7 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
       status: "accepted",
       nowIso: "2026-12-19T00:00:01Z",
     });
-    expect(tracked.batchSizes).toEqual([5]);
+    expect(tracked.batchSizes).toEqual([2]);
     expect(tracked.queries.filter((q) => /^\s*SELECT\b/i.test(q))).toHaveLength(0);
 
     await recordInboundTelemetry(tracked.db, {
@@ -317,7 +317,7 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
       status: "rejected_disabled",
       nowIso: "2026-12-19T00:00:02Z",
     });
-    expect(tracked.batchSizes).toEqual([5, 5]);
+    expect(tracked.batchSizes).toEqual([2, 2]);
 
     const readMap = () =>
       new Map(
@@ -373,7 +373,7 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
 
     expect(batchCalls).toBe(1);
     expect(pragmaCalls).toBe(1);
-    expect(tracked.batchSizes).toEqual([7]);
+    expect(tracked.batchSizes).toEqual([10]);
 
     // If an attempt rejects, a later retry is allowed (in-flight promise cleared)
     let shouldFail = true;
@@ -387,6 +387,6 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     });
     await expect(ensureMailboxTables(flakyDb.db)).rejects.toThrow("SQLITE_BUSY");
     await ensureMailboxTables(flakyDb.db);
-    expect(flakyDb.batchSizes).toEqual([7, 7]);
+    expect(flakyDb.batchSizes).toEqual([10, 10]);
   });
 });

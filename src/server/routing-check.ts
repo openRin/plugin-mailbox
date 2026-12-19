@@ -1,24 +1,21 @@
 import type { RinD1Database } from "@openrin/contracts";
+import { type InboundMetaRow, readInboundTelemetry } from "./telemetry.ts";
 import type {
   MailboxDomainDiagnosticDTO,
-  MailboxInboundStatus,
-  MailboxInboundTelemetryDTO,
   MailboxRoutingStatusDTO,
   RoutingOverallState,
 } from "./types.ts";
 
-const META_KEYS = [
-  "last_inbound_at",
-  "last_inbound_to",
-  "last_inbound_domain",
-  "last_inbound_status",
-  "total_inbound_count",
-] as const;
-
-interface MetaRow {
-  key: string;
-  value: string;
-}
+export {
+  buildInboundTelemetry,
+  deriveMailboxTelemetryFallback,
+  type InboundMetaRow,
+  type InboundTelemetryFallback,
+  prepareInboundMetaQuery,
+  prepareInboundTelemetryStatements,
+  readInboundTelemetry,
+  recordInboundTelemetry,
+} from "./telemetry.ts";
 
 interface CfApiEnvelope<T> {
   success?: boolean;
@@ -28,84 +25,6 @@ interface CfApiEnvelope<T> {
 interface CfEmailRule {
   enabled?: boolean;
   actions?: Array<{ type?: string; value?: string[] }>;
-}
-
-function prepareUpsertMeta(db: RinD1Database, key: string, value: string, nowIso: string) {
-  return db
-    .prepare(
-      `INSERT INTO plugin_mailbox_meta (key, value, updated_at)
-       VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-    .bind(key, value, nowIso);
-}
-
-export async function recordInboundTelemetry(
-  db: RinD1Database,
-  opts: { to: string; domain: string; status: MailboxInboundStatus; nowIso: string },
-): Promise<void> {
-  const stmts = [
-    prepareUpsertMeta(db, "last_inbound_at", opts.nowIso, opts.nowIso),
-    prepareUpsertMeta(db, "last_inbound_to", opts.to, opts.nowIso),
-    prepareUpsertMeta(db, "last_inbound_domain", opts.domain, opts.nowIso),
-    prepareUpsertMeta(db, "last_inbound_status", opts.status, opts.nowIso),
-    db
-      .prepare(
-        `INSERT INTO plugin_mailbox_meta (key, value, updated_at)
-         VALUES ('total_inbound_count', '1', ?)
-         ON CONFLICT(key) DO UPDATE SET
-           value = CAST(CAST(COALESCE(NULLIF(plugin_mailbox_meta.value, ''), '0') AS INTEGER) + 1 AS TEXT),
-           updated_at = excluded.updated_at`,
-      )
-      .bind(opts.nowIso),
-  ];
-
-  if (typeof db.batch === "function") {
-    await db.batch(stmts);
-  } else {
-    for (const stmt of stmts) {
-      await stmt.run();
-    }
-  }
-}
-
-export async function readInboundTelemetry(db: RinD1Database): Promise<MailboxInboundTelemetryDTO> {
-  const [metaRes, msgFallback] = await Promise.all([
-    db
-      .prepare(
-        `SELECT key, value FROM plugin_mailbox_meta WHERE key IN (${META_KEYS.map(() => "?").join(", ")})`,
-      )
-      .bind(...META_KEYS)
-      .all<MetaRow>(),
-    db
-      .prepare("SELECT MAX(received_at) AS latest, COUNT(*) AS cnt FROM plugin_mailbox_messages")
-      .first<{ latest: string | null; cnt: number }>(),
-  ]);
-
-  const map = new Map((metaRes.results ?? []).map((r) => [r.key, r.value]));
-  const metaCount = Number.parseInt(map.get("total_inbound_count") ?? "0", 10) || 0;
-  const fallbackCount = Number(msgFallback?.cnt ?? 0);
-  const totalInboundCount = Math.max(metaCount, fallbackCount);
-  const lastInboundAt = map.get("last_inbound_at") || msgFallback?.latest || null;
-  const rawStatus = map.get("last_inbound_status");
-  const lastInboundStatus =
-    rawStatus === "accepted" ||
-    rawStatus === "rejected_unknown" ||
-    rawStatus === "rejected_disabled" ||
-    rawStatus === "rejected_invalid"
-      ? rawStatus
-      : fallbackCount > 0
-        ? "accepted"
-        : null;
-
-  return {
-    lastInboundAt,
-    lastInboundTo: map.get("last_inbound_to") ?? "",
-    lastInboundDomain: map.get("last_inbound_domain") ?? "",
-    lastInboundStatus,
-    totalInboundCount,
-    hasReceivedAny: totalInboundCount > 0 || Boolean(lastInboundAt),
-  };
 }
 
 function normalizeMxData(raw: string): string {
@@ -223,13 +142,14 @@ export async function checkEmailRoutingStatus(
   rawDomains: readonly string[],
   counts: { total: number; enabled: number },
   fetchFn: typeof fetch = fetch,
+  preloaded?: { metaRows: readonly InboundMetaRow[]; mailboxIds: readonly number[] },
 ): Promise<MailboxRoutingStatusDTO> {
   const uniqueDomains = [...new Set(rawDomains.map((d) => d.trim().toLowerCase()).filter(Boolean))].slice(
     0,
     5,
   );
   const [telemetry, domainResults] = await Promise.all([
-    readInboundTelemetry(db),
+    readInboundTelemetry(db, preloaded),
     Promise.all(
       uniqueDomains.map(async (domain): Promise<MailboxDomainDiagnosticDTO> => {
         const [mx, cf] = await Promise.all([

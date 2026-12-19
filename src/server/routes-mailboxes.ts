@@ -7,8 +7,15 @@ import {
   type MailboxRow,
   parseId,
   toMailboxDto,
+  withMailboxSchema,
 } from "./routes-helpers.ts";
-import { checkEmailRoutingStatus, readInboundTelemetry } from "./routing-check.ts";
+import {
+  buildInboundTelemetry,
+  checkEmailRoutingStatus,
+  deriveMailboxTelemetryFallback,
+  type InboundMetaRow,
+  prepareInboundMetaQuery,
+} from "./routing-check.ts";
 import { MAILBOX_COLOR_IDS, MAILBOX_ICON_IDS } from "./types.ts";
 
 const CreateMailboxSchema = v.object({
@@ -33,9 +40,9 @@ export function registerMailboxManagementRoutes(
 ): void {
   app.get("/mailboxes", async (c) => {
     const db = getDb();
-    const [res, telemetry] = await Promise.all([
-      db
-        .prepare(
+    const [mbRes, metaRes] = await withMailboxSchema(db, () =>
+      db.batch<unknown>([
+        db.prepare(
           `SELECT m.*,
             COUNT(msg.id) AS total_count,
             COALESCE(SUM(CASE WHEN msg.is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_count,
@@ -44,13 +51,16 @@ export function registerMailboxManagementRoutes(
            LEFT JOIN plugin_mailbox_messages msg ON msg.mailbox_id = m.id
            GROUP BY m.id
            ORDER BY m.created_at ASC, m.id ASC`,
-        )
-        .all<MailboxRow>(),
-      readInboundTelemetry(db),
-    ]);
+        ),
+        prepareInboundMetaQuery(db),
+      ]),
+    );
+    const rows = (mbRes?.results ?? []) as MailboxRow[];
+    const metaRows = (metaRes?.results ?? []) as InboundMetaRow[];
+    const telemetry = buildInboundTelemetry(metaRows, deriveMailboxTelemetryFallback(rows));
     const env = (c.env ?? {}) as Record<string, unknown>;
     return c.json({
-      items: (res.results ?? []).map(toMailboxDto),
+      items: rows.map(toMailboxDto),
       suggestedDomain: deriveSuggestedDomain(env, c.req.url),
       telemetry,
     });
@@ -59,10 +69,14 @@ export function registerMailboxManagementRoutes(
   app.get("/routing-status", async (c) => {
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    const mbRes = await db
-      .prepare("SELECT address, enabled FROM plugin_mailbox_mailboxes ORDER BY id ASC")
-      .all<{ address: string; enabled: number }>();
-    const rows = mbRes.results ?? [];
+    const [mbRes, metaRes] = await withMailboxSchema(db, () =>
+      db.batch<unknown>([
+        db.prepare("SELECT id, address, enabled FROM plugin_mailbox_mailboxes ORDER BY id ASC"),
+        prepareInboundMetaQuery(db),
+      ]),
+    );
+    const rows = (mbRes?.results ?? []) as Array<{ id: number; address: string; enabled: number }>;
+    const metaRows = (metaRes?.results ?? []) as InboundMetaRow[];
     const mailboxDomains = rows
       .map((r) => r.address.split("@")[1]?.trim().toLowerCase() ?? "")
       .filter(Boolean);
@@ -75,6 +89,7 @@ export function registerMailboxManagementRoutes(
       domains,
       { total: rows.length, enabled: enabledCount },
       options?.fetchFn,
+      { metaRows, mailboxIds: rows.map((r) => r.id) },
     );
     return c.json(status);
   });
@@ -93,30 +108,30 @@ export function registerMailboxManagementRoutes(
       return c.json({ error: { code: "VALIDATION_ERROR", message: "Invalid email address" } }, 400);
     }
     const db = getDb();
-    const existing = await db
-      .prepare("SELECT id FROM plugin_mailbox_mailboxes WHERE address = ? LIMIT 1")
-      .bind(address)
-      .first<{ id: number }>();
-    if (existing) {
+    const nowIso = new Date().toISOString();
+    const inserted = await withMailboxSchema(db, () =>
+      db
+        .prepare(
+          `INSERT INTO plugin_mailbox_mailboxes (address, label, icon, color, enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(address) DO NOTHING
+           RETURNING *`,
+        )
+        .bind(
+          address,
+          parsed.output.label,
+          parsed.output.icon,
+          parsed.output.color,
+          parsed.output.enabled ? 1 : 0,
+          nowIso,
+          nowIso,
+        )
+        .first<MailboxRow>(),
+    );
+    if (!inserted) {
       return c.json({ error: { code: "CONFLICT", message: "Mailbox address already exists" } }, 409);
     }
-    const nowIso = new Date().toISOString();
-    const inserted = await db
-      .prepare(
-        `INSERT INTO plugin_mailbox_mailboxes (address, label, icon, color, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-      )
-      .bind(
-        address,
-        parsed.output.label,
-        parsed.output.icon,
-        parsed.output.color,
-        parsed.output.enabled ? 1 : 0,
-        nowIso,
-        nowIso,
-      )
-      .first<MailboxRow>();
-    return c.json({ item: toMailboxDto(inserted!) }, 201);
+    return c.json({ item: toMailboxDto(inserted) }, 201);
   });
 
   app.patch("/mailboxes/:id", async (c) => {
@@ -131,26 +146,33 @@ export function registerMailboxManagementRoutes(
       );
     }
     const db = getDb();
-    const existing = await db
-      .prepare("SELECT * FROM plugin_mailbox_mailboxes WHERE id = ? LIMIT 1")
-      .bind(id)
-      .first<MailboxRow>();
-    if (!existing) {
+    const nowIso = new Date().toISOString();
+    const updated = await withMailboxSchema(db, () =>
+      db
+        .prepare(
+          `UPDATE plugin_mailbox_mailboxes
+           SET label = COALESCE(?, label),
+               icon = COALESCE(?, icon),
+               color = COALESCE(?, color),
+               enabled = COALESCE(?, enabled),
+               updated_at = ?
+           WHERE id = ?
+           RETURNING *`,
+        )
+        .bind(
+          parsed.output.label ?? null,
+          parsed.output.icon ?? null,
+          parsed.output.color ?? null,
+          parsed.output.enabled !== undefined ? (parsed.output.enabled ? 1 : 0) : null,
+          nowIso,
+          id,
+        )
+        .first<MailboxRow>(),
+    );
+    if (!updated) {
       return c.json({ error: { code: "NOT_FOUND", message: "Mailbox not found" } }, 404);
     }
-    const nextLabel = parsed.output.label ?? existing.label;
-    const nextIcon = parsed.output.icon ?? existing.icon ?? "";
-    const nextColor = parsed.output.color ?? existing.color ?? "";
-    const nextEnabled =
-      parsed.output.enabled !== undefined ? (parsed.output.enabled ? 1 : 0) : existing.enabled;
-    const nowIso = new Date().toISOString();
-    const updated = await db
-      .prepare(
-        "UPDATE plugin_mailbox_mailboxes SET label = ?, icon = ?, color = ?, enabled = ?, updated_at = ? WHERE id = ? RETURNING *",
-      )
-      .bind(nextLabel, nextIcon, nextColor, nextEnabled, nowIso, id)
-      .first<MailboxRow>();
-    return c.json({ item: toMailboxDto(updated!) });
+    return c.json({ item: toMailboxDto(updated) });
   });
 
   app.delete("/mailboxes/:id", async (c) => {
@@ -158,13 +180,14 @@ export function registerMailboxManagementRoutes(
     if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid mailbox id" } }, 400);
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    await cleanupAttachmentsR2ByMailbox(db, env, id);
-    await db.prepare("DELETE FROM plugin_mailbox_messages WHERE mailbox_id = ?").bind(id).run();
-    const removed = await db
-      .prepare("DELETE FROM plugin_mailbox_mailboxes WHERE id = ? RETURNING id")
-      .bind(id)
-      .first<{ id: number }>();
-    if (!removed) {
+    await withMailboxSchema(db, () => cleanupAttachmentsR2ByMailbox(db, env, id));
+    const [, delMailboxRes] = await withMailboxSchema(db, () =>
+      db.batch<{ id: number }>([
+        db.prepare("DELETE FROM plugin_mailbox_messages WHERE mailbox_id = ?").bind(id),
+        db.prepare("DELETE FROM plugin_mailbox_mailboxes WHERE id = ? RETURNING id").bind(id),
+      ]),
+    );
+    if ((delMailboxRes?.results?.length ?? 0) === 0) {
       return c.json({ error: { code: "NOT_FOUND", message: "Mailbox not found" } }, 404);
     }
     return c.json({ ok: true });

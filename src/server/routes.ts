@@ -1,7 +1,6 @@
 import type { RinD1Database } from "@openrin/contracts";
 import { Router } from "@openrin/contracts/router";
 import type { QueueService } from "@openrin/plugin-kernel/server";
-import { ensureMailboxTables } from "../migrations.ts";
 import { getRequestUser } from "./routes-helpers.ts";
 import { registerMailboxManagementRoutes } from "./routes-mailboxes.ts";
 import { registerMessageRoutes } from "./routes-messages.ts";
@@ -26,7 +25,6 @@ export function createMailboxRoutes(
     if (user.role !== "admin") {
       return c.json({ error: { code: "FORBIDDEN", message: "Admin permission required" } }, 403);
     }
-    await ensureMailboxTables(getDb());
     await next();
   });
 

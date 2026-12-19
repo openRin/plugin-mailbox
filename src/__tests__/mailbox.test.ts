@@ -43,9 +43,9 @@ function createTestD1(sqlite: Database): RinD1Database {
         },
       };
     },
-    async batch(stmts: Array<{ run: () => Promise<unknown> }>) {
+    async batch(stmts: Array<{ all: () => Promise<unknown> }>) {
       const out = [];
-      for (const s of stmts) out.push(await s.run());
+      for (const s of stmts) out.push(await s.all());
       return out;
     },
   } as unknown as RinD1Database;
