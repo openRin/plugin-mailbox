@@ -97,11 +97,15 @@ export const MAILBOX_MIGRATIONS: readonly PluginMigration[] = [
 ];
 
 const ensuredDbs = new WeakSet<object>();
+const inFlightEnsures = new WeakMap<object, Promise<void>>();
 
-export async function ensureMailboxTables(db: RinD1Database): Promise<void> {
-  if (ensuredDbs.has(db)) return;
-  for (const sql of MAILBOX_SCHEMA_STATEMENTS) {
-    await db.prepare(sql).run();
+async function runEnsureMailboxTables(db: RinD1Database): Promise<void> {
+  if (typeof db.batch === "function") {
+    await db.batch(MAILBOX_SCHEMA_STATEMENTS.map((sql) => db.prepare(sql)));
+  } else {
+    for (const sql of MAILBOX_SCHEMA_STATEMENTS) {
+      await db.prepare(sql).run();
+    }
   }
   const colsRes = await db
     .prepare("PRAGMA table_info(plugin_mailbox_mailboxes)")
@@ -118,6 +122,18 @@ export async function ensureMailboxTables(db: RinD1Database): Promise<void> {
       .run();
   }
   ensuredDbs.add(db);
+}
+
+export async function ensureMailboxTables(db: RinD1Database): Promise<void> {
+  if (ensuredDbs.has(db)) return;
+  const existing = inFlightEnsures.get(db);
+  if (existing) return existing;
+
+  const task = runEnsureMailboxTables(db).finally(() => {
+    inFlightEnsures.delete(db);
+  });
+  inFlightEnsures.set(db, task);
+  return task;
 }
 
 export default MAILBOX_MIGRATIONS;

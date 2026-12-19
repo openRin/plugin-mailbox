@@ -16,30 +16,29 @@ import mailboxServerPlugin from "../server.ts";
 function createTestD1(sqlite: Database): RinD1Database {
   return {
     prepare(sql: string) {
-      const stmt = sqlite.prepare(sql);
       return {
         bind(...args: unknown[]) {
           return {
             async first<T = Record<string, unknown>>() {
-              return (stmt.get(...(args as never[])) as T | undefined) ?? null;
+              return (sqlite.prepare(sql).get(...(args as never[])) as T | undefined) ?? null;
             },
             async all<T = Record<string, unknown>>() {
-              return { results: stmt.all(...(args as never[])) as T[], success: true };
+              return { results: sqlite.prepare(sql).all(...(args as never[])) as T[], success: true };
             },
             async run() {
-              stmt.run(...(args as never[]));
+              sqlite.prepare(sql).run(...(args as never[]));
               return { success: true };
             },
           };
         },
         async first<T = Record<string, unknown>>() {
-          return (stmt.get() as T | undefined) ?? null;
+          return (sqlite.prepare(sql).get() as T | undefined) ?? null;
         },
         async all<T = Record<string, unknown>>() {
-          return { results: stmt.all() as T[], success: true };
+          return { results: sqlite.prepare(sql).all() as T[], success: true };
         },
         async run() {
-          stmt.run();
+          sqlite.prepare(sql).run();
           return { success: true };
         },
       };

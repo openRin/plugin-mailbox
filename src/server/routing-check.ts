@@ -30,33 +30,43 @@ interface CfEmailRule {
   actions?: Array<{ type?: string; value?: string[] }>;
 }
 
-async function upsertMeta(db: RinD1Database, key: string, value: string, nowIso: string): Promise<void> {
-  await db
+function prepareUpsertMeta(db: RinD1Database, key: string, value: string, nowIso: string) {
+  return db
     .prepare(
       `INSERT INTO plugin_mailbox_meta (key, value, updated_at)
        VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     )
-    .bind(key, value, nowIso)
-    .run();
+    .bind(key, value, nowIso);
 }
 
 export async function recordInboundTelemetry(
   db: RinD1Database,
   opts: { to: string; domain: string; status: MailboxInboundStatus; nowIso: string },
 ): Promise<void> {
-  const countRow = await db
-    .prepare("SELECT value FROM plugin_mailbox_meta WHERE key = 'total_inbound_count' LIMIT 1")
-    .first<{ value: string }>();
-  const nextCount = (Number.parseInt(countRow?.value ?? "0", 10) || 0) + 1;
+  const stmts = [
+    prepareUpsertMeta(db, "last_inbound_at", opts.nowIso, opts.nowIso),
+    prepareUpsertMeta(db, "last_inbound_to", opts.to, opts.nowIso),
+    prepareUpsertMeta(db, "last_inbound_domain", opts.domain, opts.nowIso),
+    prepareUpsertMeta(db, "last_inbound_status", opts.status, opts.nowIso),
+    db
+      .prepare(
+        `INSERT INTO plugin_mailbox_meta (key, value, updated_at)
+         VALUES ('total_inbound_count', '1', ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value = CAST(CAST(COALESCE(NULLIF(plugin_mailbox_meta.value, ''), '0') AS INTEGER) + 1 AS TEXT),
+           updated_at = excluded.updated_at`,
+      )
+      .bind(opts.nowIso),
+  ];
 
-  await Promise.all([
-    upsertMeta(db, "last_inbound_at", opts.nowIso, opts.nowIso),
-    upsertMeta(db, "last_inbound_to", opts.to, opts.nowIso),
-    upsertMeta(db, "last_inbound_domain", opts.domain, opts.nowIso),
-    upsertMeta(db, "last_inbound_status", opts.status, opts.nowIso),
-    upsertMeta(db, "total_inbound_count", String(nextCount), opts.nowIso),
-  ]);
+  if (typeof db.batch === "function") {
+    await db.batch(stmts);
+  } else {
+    for (const stmt of stmts) {
+      await stmt.run();
+    }
+  }
 }
 
 export async function readInboundTelemetry(db: RinD1Database): Promise<MailboxInboundTelemetryDTO> {
