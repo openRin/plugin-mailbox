@@ -2,11 +2,13 @@ import { type RinD1Database, v } from "@openrin/contracts";
 import type { Router } from "@openrin/contracts/router";
 import type { QueueService } from "@openrin/plugin-kernel/server";
 import {
+  type AttachmentMetaRow,
   buildContentDisposition,
   cleanupAttachmentsR2ByMessage,
   isSafeInlineContentType,
   loadAttachmentBinary,
-  readMessageAttachments,
+  mapMessageAttachmentRows,
+  prepareReadMessageAttachmentsMeta,
 } from "./attachments.ts";
 import {
   chunkArray,
@@ -21,6 +23,7 @@ import {
   parseId,
   toMessageDetailDto,
   toMessageListDto,
+  withMailboxSchema,
 } from "./routes-helpers.ts";
 
 const UpdateMessageSchema = v.object({
@@ -60,25 +63,27 @@ export function registerMessageRoutes(
     }
     const whereSql = conditions.join(" AND ");
     const db = getDb();
-    const [countRow, listRes] = await Promise.all([
-      db
-        .prepare(`SELECT COUNT(*) AS total FROM plugin_mailbox_messages WHERE ${whereSql}`)
-        .bind(...args)
-        .first<{ total: number }>(),
-      db
-        .prepare(
-          `SELECT id, mailbox_id, from_address, from_name, to_address, subject, snippet,
-                  attachments_json, raw_size, is_read, received_at
-           FROM plugin_mailbox_messages
-           WHERE ${whereSql}
-           ORDER BY received_at DESC, id DESC
-           LIMIT ? OFFSET ?`,
-        )
-        .bind(...args, limit, offset)
-        .all<MessageRow>(),
-    ]);
+    const [countRes, listRes] = await withMailboxSchema(db, () =>
+      db.batch<unknown>([
+        db
+          .prepare(`SELECT COUNT(*) AS total FROM plugin_mailbox_messages WHERE ${whereSql}`)
+          .bind(...args),
+        db
+          .prepare(
+            `SELECT id, mailbox_id, from_address, from_name, to_address, subject, snippet,
+                    attachments_json, raw_size, is_read, received_at
+             FROM plugin_mailbox_messages
+             WHERE ${whereSql}
+             ORDER BY received_at DESC, id DESC
+             LIMIT ? OFFSET ?`,
+          )
+          .bind(...args, limit, offset),
+      ]),
+    );
+    const countRow = (countRes?.results?.[0] ?? null) as { total: number } | null;
+    const listRows = (listRes?.results ?? []) as MessageRow[];
     return c.json({
-      items: (listRes.results ?? []).map(toMessageListDto),
+      items: listRows.map(toMessageListDto),
       total: Number(countRow?.total ?? 0),
     });
   });
@@ -88,10 +93,13 @@ export function registerMessageRoutes(
     if (!mailboxId) {
       return c.json({ error: { code: "BAD_REQUEST", message: "Invalid mailbox id" } }, 400);
     }
-    await getDb()
-      .prepare("UPDATE plugin_mailbox_messages SET is_read = 1 WHERE mailbox_id = ? AND is_read = 0")
-      .bind(mailboxId)
-      .run();
+    const db = getDb();
+    await withMailboxSchema(db, () =>
+      db
+        .prepare("UPDATE plugin_mailbox_messages SET is_read = 1 WHERE mailbox_id = ? AND is_read = 0")
+        .bind(mailboxId)
+        .run(),
+    );
     return c.json({ ok: true });
   });
 
@@ -99,17 +107,29 @@ export function registerMessageRoutes(
     const id = parseId(c.req.param("id"));
     if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid message id" } }, 400);
     const db = getDb();
-    const row = await db
-      .prepare("SELECT * FROM plugin_mailbox_messages WHERE id = ? LIMIT 1")
-      .bind(id)
-      .first<MessageRow>();
+    const shouldMarkRead = c.req.query("markRead") !== "0";
+    const stmts = [
+      db.prepare("SELECT * FROM plugin_mailbox_messages WHERE id = ? LIMIT 1").bind(id),
+      prepareReadMessageAttachmentsMeta(db, id),
+      ...(shouldMarkRead
+        ? [
+            db
+              .prepare("UPDATE plugin_mailbox_messages SET is_read = 1 WHERE id = ? AND is_read = 0")
+              .bind(id),
+          ]
+        : []),
+    ];
+    const [msgRes, attRes] = await withMailboxSchema(db, () => db.batch<unknown>(stmts));
+    const row = (msgRes?.results?.[0] ?? null) as MessageRow | null;
     if (!row) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
 
-    if (row.is_read === 0 && c.req.query("markRead") !== "0") {
-      await db.prepare("UPDATE plugin_mailbox_messages SET is_read = 1 WHERE id = ?").bind(id).run();
+    if (shouldMarkRead && row.is_read === 0) {
       row.is_read = 1;
     }
-    const attachments = await readMessageAttachments(db, row.id, row.attachments_json);
+    const attachments = mapMessageAttachmentRows(
+      (attRes?.results ?? []) as AttachmentMetaRow[],
+      row.attachments_json,
+    );
     return c.json({ item: toMessageDetailDto(row, attachments) });
   });
 
@@ -121,7 +141,7 @@ export function registerMessageRoutes(
     }
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    const file = await loadAttachmentBinary(db, env, messageId, attId);
+    const file = await withMailboxSchema(db, () => loadAttachmentBinary(db, env, messageId, attId));
     if (!file) {
       return c.json({ error: { code: "NOT_FOUND", message: "Attachment not found" } }, 404);
     }
@@ -148,10 +168,13 @@ export function registerMessageRoutes(
     if (!parsed.success) {
       return c.json({ error: { code: "VALIDATION_ERROR", message: "Invalid payload" } }, 400);
     }
-    const updated = await getDb()
-      .prepare("UPDATE plugin_mailbox_messages SET is_read = ? WHERE id = ? RETURNING id, is_read")
-      .bind(parsed.output.isRead ? 1 : 0, id)
-      .first<{ id: number; is_read: number }>();
+    const db = getDb();
+    const updated = await withMailboxSchema(db, () =>
+      db
+        .prepare("UPDATE plugin_mailbox_messages SET is_read = ? WHERE id = ? RETURNING id, is_read")
+        .bind(parsed.output.isRead ? 1 : 0, id)
+        .first<{ id: number; is_read: number }>(),
+    );
     if (!updated) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
     return c.json({ ok: true, isRead: updated.is_read === 1 });
   });
@@ -188,7 +211,7 @@ export function registerMessageRoutes(
       );
     }
 
-    const deletedCount = await deleteMessagesChunked(db, env, uniqueIds);
+    const deletedCount = await withMailboxSchema(db, () => deleteMessagesChunked(db, env, uniqueIds));
     return c.json({ ok: true, mode: "sync" as const, deletedCount });
   });
 
@@ -197,11 +220,13 @@ export function registerMessageRoutes(
     if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid message id" } }, 400);
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    await cleanupAttachmentsR2ByMessage(db, env, id);
-    const removed = await db
-      .prepare("DELETE FROM plugin_mailbox_messages WHERE id = ? RETURNING id")
-      .bind(id)
-      .first<{ id: number }>();
+    await withMailboxSchema(db, () => cleanupAttachmentsR2ByMessage(db, env, id));
+    const removed = await withMailboxSchema(db, () =>
+      db
+        .prepare("DELETE FROM plugin_mailbox_messages WHERE id = ? RETURNING id")
+        .bind(id)
+        .first<{ id: number }>(),
+    );
     if (!removed) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
     return c.json({ ok: true });
   });

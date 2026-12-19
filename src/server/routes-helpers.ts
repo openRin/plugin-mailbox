@@ -1,3 +1,6 @@
+import type { RinD1Database } from "@openrin/contracts";
+import { ensureMailboxTables } from "../migrations.ts";
+import { runWithSchemaBootstrap } from "./d1-retry.ts";
 import { normalizeEmailAddress, parseAddressHeader } from "./mime-decode.ts";
 import {
   MAILBOX_COLOR_IDS,
@@ -56,6 +59,10 @@ export function safeJson<T>(raw: string | undefined | null, fallback: T): T {
 export function parseId(raw: string | undefined): number | null {
   const n = Number(raw);
   return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+export function withMailboxSchema<T>(db: RinD1Database, fn: () => Promise<T>): Promise<T> {
+  return runWithSchemaBootstrap(db, fn, ensureMailboxTables);
 }
 
 export function getRequestUser(c: { get: (k: string) => unknown }): { role?: string } | null {

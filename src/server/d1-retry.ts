@@ -1,3 +1,5 @@
+import type { RinD1Database } from "@openrin/contracts";
+
 const MISSING_SCHEMA_RE = /no such table|no such column/i;
 const PERMANENT_D1_ERROR_RE =
   /syntax error|UNIQUE constraint|FOREIGN KEY constraint|NOT NULL constraint|CHECK constraint|no such table|no such column/i;
@@ -58,5 +60,19 @@ export async function runD1WithRetry<T>(
       const delayMs = minDelayMs + Math.floor(Math.random() * (span + 1));
       await sleep(delayMs);
     }
+  }
+}
+
+export async function runWithSchemaBootstrap<T>(
+  db: RinD1Database,
+  fn: () => Promise<T>,
+  ensureSchema: (targetDb: RinD1Database) => Promise<void>,
+): Promise<T> {
+  try {
+    return await runD1WithRetry(fn);
+  } catch (err) {
+    if (!isMissingSchemaError(err)) throw err;
+    await ensureSchema(db);
+    return await runD1WithRetry(fn);
   }
 }

@@ -1,4 +1,4 @@
-import type { RinD1Database } from "@openrin/contracts";
+import type { RinD1Database, RinD1PreparedStatement } from "@openrin/contracts";
 import {
   bytesToBase64,
   chunkArray,
@@ -24,6 +24,16 @@ export {
   resolveOptionalR2,
 } from "./attachment-helpers.ts";
 
+export interface AttachmentMetaRow {
+  id: number;
+  filename: string;
+  content_type: string;
+  content_id: string;
+  disposition: string;
+  size: number;
+  downloadable: number;
+}
+
 interface AttachmentRow {
   id: number;
   filename: string;
@@ -35,15 +45,16 @@ interface AttachmentRow {
   content_base64: string;
 }
 
-export async function saveMessageAttachments(
+export async function prepareSaveMessageAttachments(
   db: RinD1Database,
   env: Record<string, unknown>,
   messageId: number,
   attachments: readonly ParsedAttachment[],
-): Promise<void> {
-  if (attachments.length === 0) return;
+): Promise<RinD1PreparedStatement[]> {
+  if (attachments.length === 0) return [];
   const r2 = resolveOptionalR2(env);
   const nowIso = new Date().toISOString();
+  const stmts: RinD1PreparedStatement[] = [];
 
   for (let idx = 0; idx < attachments.length; idx += 1) {
     const att = attachments[idx]!;
@@ -64,44 +75,60 @@ export async function saveMessageAttachments(
       contentBase64 = bytesToBase64(att.bytes);
     }
 
-    await db
-      .prepare(
-        `INSERT INTO plugin_mailbox_attachments (
-          message_id, filename, content_type, content_id, disposition, size,
-          storage_key, content_base64, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(
-        messageId,
-        att.filename,
-        att.contentType,
-        att.contentId,
-        att.disposition,
-        att.size,
-        storageKey,
-        contentBase64,
-        nowIso,
-      )
-      .run();
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO plugin_mailbox_attachments (
+            message_id, filename, content_type, content_id, disposition, size,
+            storage_key, content_base64, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          messageId,
+          att.filename,
+          att.contentType,
+          att.contentId,
+          att.disposition,
+          att.size,
+          storageKey,
+          contentBase64,
+          nowIso,
+        ),
+    );
   }
+  return stmts;
 }
 
-export async function readMessageAttachments(
+export async function saveMessageAttachments(
+  db: RinD1Database,
+  env: Record<string, unknown>,
+  messageId: number,
+  attachments: readonly ParsedAttachment[],
+): Promise<void> {
+  const stmts = await prepareSaveMessageAttachments(db, env, messageId, attachments);
+  if (stmts.length === 0) return;
+  await db.batch(stmts);
+}
+
+export function prepareReadMessageAttachmentsMeta(
   db: RinD1Database,
   messageId: number,
-  fallbackJson: string,
-): Promise<MailboxAttachmentDTO[]> {
-  const res = await db
+): RinD1PreparedStatement {
+  return db
     .prepare(
-      `SELECT id, filename, content_type, content_id, disposition, size, storage_key, content_base64
+      `SELECT id, filename, content_type, content_id, disposition, size,
+              (storage_key != '' OR content_base64 != '') AS downloadable
        FROM plugin_mailbox_attachments
        WHERE message_id = ?
        ORDER BY id ASC`,
     )
-    .bind(messageId)
-    .all<AttachmentRow>();
+    .bind(messageId);
+}
 
-  const rows = res.results ?? [];
+export function mapMessageAttachmentRows(
+  rows: readonly AttachmentMetaRow[],
+  fallbackJson: string,
+): MailboxAttachmentDTO[] {
   if (rows.length > 0) {
     return rows.map((row) => ({
       id: row.id,
@@ -110,7 +137,7 @@ export async function readMessageAttachments(
       ...(row.content_id ? { contentId: row.content_id } : {}),
       disposition: row.disposition === "inline" ? "inline" : "attachment",
       size: Number(row.size ?? 0),
-      downloadable: Boolean(row.storage_key || row.content_base64),
+      downloadable: Boolean(row.downloadable),
       isImage: isImageContentType(row.content_type),
     }));
   }
@@ -135,6 +162,15 @@ export async function readMessageAttachments(
   } catch {
     return [];
   }
+}
+
+export async function readMessageAttachments(
+  db: RinD1Database,
+  messageId: number,
+  fallbackJson: string,
+): Promise<MailboxAttachmentDTO[]> {
+  const res = await prepareReadMessageAttachmentsMeta(db, messageId).all<AttachmentMetaRow>();
+  return mapMessageAttachmentRows(res.results ?? [], fallbackJson);
 }
 
 export async function loadAttachmentBinary(
@@ -197,15 +233,17 @@ export async function cleanupAttachmentsR2ByMessages(
   if (messageIds.length === 0) return;
   const r2 = resolveOptionalR2(env);
   if (!r2) return;
-  const keys: string[] = [];
-  for (const idChunk of chunkArray(messageIds, D1_IN_CLAUSE_CHUNK_SIZE)) {
+  const stmts = chunkArray(messageIds, D1_IN_CLAUSE_CHUNK_SIZE).map((idChunk) => {
     const placeholders = idChunk.map(() => "?").join(", ");
-    const res = await db
+    return db
       .prepare(
         `SELECT storage_key FROM plugin_mailbox_attachments WHERE message_id IN (${placeholders}) AND storage_key != ''`,
       )
-      .bind(...idChunk)
-      .all<{ storage_key: string }>();
+      .bind(...idChunk);
+  });
+  const results = await db.batch<{ storage_key: string }>(stmts);
+  const keys: string[] = [];
+  for (const res of results) {
     for (const row of res.results ?? []) {
       if (row.storage_key) keys.push(row.storage_key);
     }
