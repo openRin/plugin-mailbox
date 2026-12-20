@@ -8,6 +8,10 @@
   - 未绑定 R2（或写入失败回退 D1）时：单个附件支持最大 **700 KB**。
 - **路由健康诊断**：内置 DoH MX 查询与可选 Cloudflare API 规则核验，一键定位收信异常。
 
+## 界面预览
+
+![Mailbox 三栏收件箱后台界面，展示邮箱列表、邮件检索与 HTML 正文及附件预览](/screenshots/plugin-mailbox-inbox.webp)
+
 ## 安装与配置
 
 ### 1. 安装插件

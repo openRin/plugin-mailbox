@@ -12,6 +12,10 @@ Cloudflare Email Routing receiver and admin-only three-panel flat inbox browser 
   - Column 2: searchable, unread-filterable message list with batch delete.
   - Column 3: dedicated reading pane with sandboxed HTML/Text/Headers tabs and attachment preview.
 
+## Preview
+
+<a href="https://docs.openrin.org/screenshots/plugin-mailbox-inbox.webp"><img src="https://docs.openrin.org/screenshots/plugin-mailbox-inbox-1440w.webp" alt="Mailbox three-panel admin inbox showing mailbox list, message search, HTML preview, and attachments" /></a>
+
 ## Installation
 
 Add to `RIN_PLUGINS` in your Rin deployment environment:

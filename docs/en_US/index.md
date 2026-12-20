@@ -8,6 +8,10 @@
   - Without R2 (or on R2 fallback to D1): up to **700 KB** per attachment.
 - **Routing diagnostics**: Built-in DoH MX verification plus optional Cloudflare API rule inspection.
 
+## Preview
+
+![Mailbox three-panel admin inbox showing mailbox list, message search, HTML preview, and attachments](/screenshots/plugin-mailbox-inbox.webp)
+
 ## Installation & Setup
 
 ### 1. Install the Plugin
