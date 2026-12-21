@@ -131,6 +131,11 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: -2px;
+  }
 }
 
 .mailbox-att-thumb {
@@ -161,6 +166,12 @@
   &:hover {
     color: var(--rin-text);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+    border-radius: var(--rin-radius-sm);
+  }
 }
 
 .mailbox-att-file-row {
@@ -185,6 +196,11 @@
 
   &:hover:not([data-disabled="true"]) {
     background: var(--rin-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
   }
 
   &[data-disabled="true"] {
@@ -238,5 +254,10 @@
 
   &:hover {
     background: var(--rin-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
   }
 }

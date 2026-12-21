@@ -78,6 +78,7 @@ async function checkCloudflareApiRouting(
   domain: string,
   env: Record<string, unknown>,
   fetchFn: typeof fetch,
+  allowEnvZoneFallback: boolean,
 ): Promise<{ checked: boolean; cfRoutingEnabled?: boolean; cfWorkerTargets?: string[] }> {
   const token = typeof env.CF_API_TOKEN === "string" ? env.CF_API_TOKEN.trim() : "";
   if (!token) return { checked: false };
@@ -85,18 +86,28 @@ async function checkCloudflareApiRouting(
   const headers = { Authorization: `Bearer ${token}` };
   try {
     let zoneId = "";
+    let zonesLookupMatched = false;
     const envZoneId = typeof env.CF_ZONE_ID === "string" ? env.CF_ZONE_ID.trim() : "";
     const zonesRes = await fetchFn(
       `https://api.cloudflare.com/client/v4/zones?name=${encodeURIComponent(domain)}`,
       { headers, signal: AbortSignal.timeout(3000) },
     );
     if (zonesRes.ok) {
-      const zonesJson = (await zonesRes.json()) as CfApiEnvelope<Array<{ id?: string }>>;
-      zoneId = zonesJson.result?.[0]?.id ?? "";
+      zonesLookupMatched = true;
+      const zonesJson = (await zonesRes.json()) as CfApiEnvelope<
+        Array<{ id?: string; name?: string }>
+      >;
+      const firstZone = zonesJson.result?.[0];
+      if (
+        firstZone?.id &&
+        (!firstZone.name || firstZone.name.trim().toLowerCase() === domain.toLowerCase())
+      ) {
+        zoneId = firstZone.id;
+      }
     } else {
       await cancelResponseBody(zonesRes);
     }
-    if (!zoneId && envZoneId) {
+    if (!zoneId && envZoneId && allowEnvZoneFallback && !zonesLookupMatched) {
       zoneId = envZoneId;
     }
     if (!zoneId) return { checked: false };
@@ -161,13 +172,14 @@ export async function checkEmailRoutingStatus(
     0,
     5,
   );
+  const allowEnvZoneFallback = uniqueDomains.length === 1;
   const [telemetry, domainResults] = await Promise.all([
     readInboundTelemetry(db, preloaded),
     Promise.all(
       uniqueDomains.map(async (domain): Promise<MailboxDomainDiagnosticDTO> => {
         const [mx, cf] = await Promise.all([
           checkDomainMx(domain, fetchFn),
-          checkCloudflareApiRouting(domain, env, fetchFn),
+          checkCloudflareApiRouting(domain, env, fetchFn, allowEnvZoneFallback),
         ]);
         return {
           domain,

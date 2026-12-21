@@ -130,7 +130,7 @@ const formattedHeaders = computed(() =>
 
     <div v-else class="mailbox-detail-wrap">
       <div class="mailbox-pane-header">
-        <RinRow :gap="1" align="center">
+        <RinRow :gap="1" align="center" style="flex-shrink: 0">
           <RinButton
             type="button"
             size="sm"
@@ -147,6 +147,7 @@ const formattedHeaders = computed(() =>
             variant="ghost"
             :disabled="!props.hasPrev"
             :title="t('prevMessage')"
+            :aria-label="t('prevMessage')"
             @click="emit('prev')"
           >
             <ChevronLeft :size="14" />
@@ -157,13 +158,14 @@ const formattedHeaders = computed(() =>
             variant="ghost"
             :disabled="!props.hasNext"
             :title="t('nextMessage')"
+            :aria-label="t('nextMessage')"
             @click="emit('next')"
           >
             <ChevronRight :size="14" />
           </RinButton>
         </RinRow>
 
-        <RinRow :gap="2" align="center" wrap>
+        <RinRow :gap="2" align="center" wrap style="min-width: 0">
           <RinSegmented
             :model-value="viewMode"
             :options="viewOptions"
@@ -174,6 +176,7 @@ const formattedHeaders = computed(() =>
             size="sm"
             variant="ghost"
             :title="props.message.isRead ? t('markUnread') : t('markRead')"
+            :aria-label="props.message.isRead ? t('markUnread') : t('markRead')"
             @click="emit('toggleRead', !props.message.isRead)"
           >
             <Mail v-if="props.message.isRead" :size="14" />
@@ -184,6 +187,7 @@ const formattedHeaders = computed(() =>
             size="sm"
             variant="ghost"
             :title="t('deleteMessage')"
+            :aria-label="t('deleteMessage')"
             @click="emit('delete')"
           >
             <Trash2 :size="14" />

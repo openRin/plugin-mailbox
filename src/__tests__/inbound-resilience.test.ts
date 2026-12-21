@@ -5,8 +5,11 @@ import { createKernel } from "@openrin/plugin-kernel";
 import type {
   EmailHandlerContext,
   InboundEmailMessage,
+  QueueService,
+  QueueTaskContext,
 } from "@openrin/plugin-kernel/server";
 import { ensureMailboxTables } from "../migrations.ts";
+import { MAILBOX_BATCH_DELETE_TASK } from "../server/batch-delete.ts";
 import {
   isMissingSchemaError,
   isTransientD1Error,
@@ -388,5 +391,69 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     await expect(ensureMailboxTables(flakyDb.db)).rejects.toThrow("SQLITE_BUSY");
     await ensureMailboxTables(flakyDb.db);
     expect(flakyDb.batchSizes).toEqual([10, 10]);
+  });
+
+  test("queue batch-delete executes 0 DDL statements on a fresh DB proxy when tables exist", async () => {
+    const sqlite = new Database(":memory:");
+    sqlite.exec("PRAGMA foreign_keys = ON;");
+    const seedDb = createTrackedD1(sqlite);
+    await ensureMailboxTables(seedDb.db);
+    sqlite
+      .prepare("INSERT INTO plugin_mailbox_mailboxes (address, label, enabled) VALUES (?, ?, 1)")
+      .run("q@xeu.life", "Queue");
+    const mbId = (
+      sqlite.prepare("SELECT id FROM plugin_mailbox_mailboxes LIMIT 1").get() as { id: number }
+    ).id;
+    const msgId = Number(
+      sqlite
+        .prepare(
+          "INSERT INTO plugin_mailbox_messages (mailbox_id, from_address, to_address, subject) VALUES (?, 'a@b.c', 'q@xeu.life', 'S')",
+        )
+        .run(mbId).lastInsertRowid,
+    );
+
+    let queueHandler:
+      | ((data: Record<string, unknown>, ctx: QueueTaskContext) => Promise<void>)
+      | undefined;
+    const queueService: QueueService = {
+      register(taskType, fn) {
+        if (taskType === MAILBOX_BATCH_DELETE_TASK) queueHandler = fn;
+        return () => {};
+      },
+      async enqueue() {
+        return "queue";
+      },
+    };
+    const services = new Map<string, unknown>([
+      ["db", { raw: seedDb.db, kv: () => {}, tableName: (_p: string, n: string) => n }],
+      ["router", { route: () => () => {}, lazy: () => () => {}, use: () => () => {} }],
+      ["email", { register: () => () => {} }],
+      ["queue", queueService],
+    ]);
+    mailboxServerPlugin.apply(
+      {
+        id: "mailbox",
+        config: {},
+        require: (key: string) => services.get(key) as never,
+        service: (key: string) => services.get(key) as never,
+        events: createKernel().events,
+        onDispose: () => {},
+      } as never,
+      {},
+    );
+    expect(queueHandler).toBeDefined();
+
+    const freshQueueDb = createTrackedD1(sqlite);
+    await queueHandler!({ ids: [msgId] }, {
+      db: freshQueueDb.db,
+      env: {},
+      attempts: 1,
+      isFinalAttempt: false,
+    });
+    expect(freshQueueDb.ddlCount()).toBe(0);
+    const remaining = sqlite
+      .prepare("SELECT COUNT(*) AS cnt FROM plugin_mailbox_messages")
+      .get() as { cnt: number };
+    expect(remaining.cnt).toBe(0);
   });
 });

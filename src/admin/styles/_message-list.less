@@ -21,6 +21,11 @@
     background: var(--rin-surface-muted);
     border-color: var(--rin-border);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+  }
 }
 
 .mailbox-copy-text {
@@ -33,11 +38,16 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  height: 40px;
+  min-height: 40px;
   padding: 0 0.875rem;
   border-bottom: 1px solid var(--rin-border);
   color: var(--rin-text-muted);
   flex-shrink: 0;
+
+  &:focus-within {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: -2px;
+  }
 }
 
 .mailbox-filter-strip,
@@ -99,6 +109,11 @@
 
   &:hover {
     background: color-mix(in srgb, var(--rin-surface-muted) 45%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: -2px;
   }
 
   &:hover,

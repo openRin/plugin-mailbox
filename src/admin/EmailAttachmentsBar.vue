@@ -39,6 +39,7 @@ const fileAttachments = computed(() =>
           type="button"
           class="mailbox-att-thumb-btn"
           :title="t('previewImage')"
+          :aria-label="`${t('previewImage')}: ${att.filename}`"
           @click="previewImage = att"
         >
           <img
@@ -55,6 +56,7 @@ const fileAttachments = computed(() =>
             :download="att.filename"
             class="mailbox-att-dl-link"
             :title="t('downloadAttachment')"
+            :aria-label="`${t('downloadAttachment')}: ${att.filename}`"
           >
             <Download :size="13" />
           </a>

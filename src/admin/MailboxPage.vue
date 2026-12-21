@@ -37,6 +37,7 @@ const {
   checkRoutingStatus,
   loadMessages,
   selectMailbox,
+  closeMessage,
   openMessage,
   toggleRowRead,
   deleteMessageById,
@@ -150,7 +151,7 @@ const {
         :has-messages="messages.length > 0"
         :has-prev="activeIndex > 0"
         :has-next="activeIndex >= 0 && activeIndex < messages.length - 1"
-        @back="activeMessage = null"
+        @back="closeMessage"
         @prev="openMessage(messages[activeIndex - 1]!.id)"
         @next="openMessage(messages[activeIndex + 1]!.id)"
         @toggle-read="toggleActiveRead"

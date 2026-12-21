@@ -1,6 +1,6 @@
 import { type RinD1Database, v } from "@openrin/contracts";
 import type { Router } from "@openrin/contracts/router";
-import { cleanupAttachmentsR2ByMailbox } from "./attachments.ts";
+import { deleteMailboxCascadeChunked } from "./batch-delete.ts";
 import { normalizeEmailAddress } from "./mime-decode.ts";
 import {
   deriveSuggestedDomain,
@@ -180,14 +180,8 @@ export function registerMailboxManagementRoutes(
     if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid mailbox id" } }, 400);
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    await withMailboxSchema(db, () => cleanupAttachmentsR2ByMailbox(db, env, id));
-    const [, delMailboxRes] = await withMailboxSchema(db, () =>
-      db.batch<{ id: number }>([
-        db.prepare("DELETE FROM plugin_mailbox_messages WHERE mailbox_id = ?").bind(id),
-        db.prepare("DELETE FROM plugin_mailbox_mailboxes WHERE id = ? RETURNING id").bind(id),
-      ]),
-    );
-    if ((delMailboxRes?.results?.length ?? 0) === 0) {
+    const deleted = await withMailboxSchema(db, () => deleteMailboxCascadeChunked(db, env, id));
+    if (!deleted) {
       return c.json({ error: { code: "NOT_FOUND", message: "Mailbox not found" } }, 404);
     }
     return c.json({ ok: true });

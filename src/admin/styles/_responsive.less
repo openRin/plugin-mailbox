@@ -65,3 +65,21 @@
     opacity: 1;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .mailbox-spin {
+    animation: none;
+  }
+
+  .mailbox-account-item,
+  .mailbox-account-more,
+  .mailbox-routing-trigger,
+  .mailbox-copy-pill,
+  .mailbox-message-row,
+  .mailbox-row-meta-idle,
+  .mailbox-row-actions,
+  .mailbox-att-chip,
+  .mailbox-icon-option {
+    transition: none;
+  }
+}

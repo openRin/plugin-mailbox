@@ -107,32 +107,38 @@ function getMailboxMenuItems(mb: MailboxSummaryDTO): RinDropdownMenuItem[] {
         :key="mb.id"
         class="mailbox-account-item"
         :data-active="mb.id === props.selectedMailboxId ? 'true' : undefined"
-        @click="emit('select', mb.id)"
       >
-        <span
-          v-if="hasAnyCustomIcon"
-          class="mailbox-account-icon"
-          :data-empty="!mb.icon ? 'true' : undefined"
-          :data-color="mb.icon ? mb.color || 'neutral' : undefined"
+        <button
+          type="button"
+          class="mailbox-account-btn"
+          :aria-current="mb.id === props.selectedMailboxId ? 'true' : undefined"
+          @click="emit('select', mb.id)"
         >
-          <component :is="resolveMailboxIcon(mb.icon)" v-if="resolveMailboxIcon(mb.icon)" :size="14" />
-          <span v-else-if="mb.icon === 'letter'" class="mailbox-account-initial">
-            {{ getMailboxInitial(mb.address, mb.label) }}
+          <span
+            v-if="hasAnyCustomIcon"
+            class="mailbox-account-icon"
+            :data-empty="!mb.icon ? 'true' : undefined"
+            :data-color="mb.icon ? mb.color || 'neutral' : undefined"
+          >
+            <component :is="resolveMailboxIcon(mb.icon)" v-if="resolveMailboxIcon(mb.icon)" :size="14" />
+            <span v-else-if="mb.icon === 'letter'" class="mailbox-account-initial">
+              {{ getMailboxInitial(mb.address, mb.label) }}
+            </span>
+            <span v-else class="mailbox-account-placeholder-dot" />
           </span>
-          <span v-else class="mailbox-account-placeholder-dot" />
-        </span>
 
-        <div class="mailbox-account-main">
-          <span class="mailbox-account-addr">{{ mb.address }}</span>
-          <span class="mailbox-account-sub">
-            {{ mb.label || t("messageCount", { count: mb.totalCount }) }}
-          </span>
-        </div>
+          <div class="mailbox-account-main">
+            <span class="mailbox-account-addr">{{ mb.address }}</span>
+            <span class="mailbox-account-sub">
+              {{ mb.label || t("messageCount", { count: mb.totalCount }) }}
+            </span>
+          </div>
 
-        <RinBadge v-if="!mb.enabled" tone="warning">{{ t("paused") }}</RinBadge>
-        <RinBadge v-else-if="mb.unreadCount > 0" tone="accent">{{ mb.unreadCount }}</RinBadge>
+          <RinBadge v-if="!mb.enabled" tone="warning">{{ t("paused") }}</RinBadge>
+          <RinBadge v-else-if="mb.unreadCount > 0" tone="accent">{{ mb.unreadCount }}</RinBadge>
+        </button>
 
-        <div class="mailbox-account-more" @click.stop>
+        <div class="mailbox-account-more">
           <RinDropdownMenu :items="getMailboxMenuItems(mb)" align="end">
             <template #trigger>
               <RinButton

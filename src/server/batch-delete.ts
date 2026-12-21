@@ -58,3 +58,49 @@ export async function deleteMessagesChunked(
   }
   return deletedCount;
 }
+
+export async function deleteMailboxCascadeChunked(
+  db: RinD1Database,
+  env: Record<string, unknown>,
+  mailboxId: number,
+): Promise<boolean> {
+  for (;;) {
+    const idRows = await db
+      .prepare("SELECT id FROM plugin_mailbox_messages WHERE mailbox_id = ? LIMIT ?")
+      .bind(mailboxId, D1_IN_CLAUSE_CHUNK_SIZE)
+      .all<{ id: number }>();
+    const ids = normalizeBatchDeleteIds((idRows.results ?? []).map((row) => row.id));
+
+    if (ids.length < D1_IN_CLAUSE_CHUNK_SIZE) {
+      if (ids.length > 0) {
+        await cleanupAttachmentsR2ByMessages(db, env, ids);
+      }
+      const stmts = [
+        ...(ids.length > 0
+          ? [
+              db
+                .prepare(
+                  `DELETE FROM plugin_mailbox_messages WHERE id IN (${ids.map(() => "?").join(", ")})`,
+                )
+                .bind(...ids),
+            ]
+          : []),
+        db
+          .prepare("DELETE FROM plugin_mailbox_mailboxes WHERE id = ? RETURNING id")
+          .bind(mailboxId),
+      ];
+      const results = await db.batch<{ id: number }>(stmts);
+      const delMailboxRes = results[results.length - 1];
+      return (delMailboxRes?.results?.length ?? 0) > 0;
+    }
+
+    const deleted = await deleteMessagesChunked(db, env, ids);
+    if (deleted === 0) {
+      const removed = await db
+        .prepare("DELETE FROM plugin_mailbox_mailboxes WHERE id = ? RETURNING id")
+        .bind(mailboxId)
+        .first<{ id: number }>();
+      return Boolean(removed);
+    }
+  }
+}
