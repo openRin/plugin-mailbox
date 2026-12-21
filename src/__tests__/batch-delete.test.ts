@@ -427,4 +427,69 @@ describe("@openrin/plugin-mailbox batch-delete chunking & TASK_QUEUE offload", (
     expect(r2.deleteBatchSizes).toEqual([500, 50]);
     expect(r2.store.size).toBe(0);
   });
+
+  test("chunks cascade deletes when deleting a mailbox with >160 messages (<=80 D1 params) and logs R2 errors", async () => {
+    const { sqlite, d1, callApi } = setupHarness();
+    const failedChunks: number[] = [];
+    const loggedErrors: unknown[][] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => {
+      loggedErrors.push(args);
+    };
+    try {
+      const store = new Set<string>();
+      let calls = 0;
+      const flakyR2: R2BucketLike = {
+        async get() {
+          return null;
+        },
+        async put(key: string) {
+          store.add(key);
+        },
+        async delete(keys: string | string[]) {
+          calls += 1;
+          const list = Array.isArray(keys) ? keys : [keys];
+          if (calls === 1) {
+            failedChunks.push(list.length);
+            throw new Error("R2 transient failure");
+          }
+          for (const k of list) store.delete(k);
+        },
+      };
+      const env: Record<string, unknown> = { MEDIA_BUCKET: flakyR2 };
+
+      const createRes = await callApi(
+        "/v1/admin/mailbox/mailboxes",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ address: "cascade@rin.example" }),
+        },
+        env,
+      );
+      const mbId = ((await createRes.json()) as { item: { id: number } }).item.id;
+
+      // 170 messages -> 3 chunks (80 + 80 + 10)
+      seedMessages(sqlite, mbId, 170, 1, store);
+      d1.resetStats();
+
+      const delRes = await callApi(`/v1/admin/mailbox/mailboxes/${mbId}`, { method: "DELETE" }, env);
+      expect(delRes.status).toBe(200);
+      expect(d1.getMaxBoundParams()).toBeLessThanOrEqual(80);
+      expect(failedChunks).toHaveLength(1);
+      expect(loggedErrors.length).toBeGreaterThanOrEqual(1);
+      expect(String(loggedErrors[0]?.[0])).toContain("Failed to delete");
+
+      const remainingMsgs = sqlite
+        .prepare("SELECT COUNT(*) AS cnt FROM plugin_mailbox_messages")
+        .get() as { cnt: number };
+      const remainingAtts = sqlite
+        .prepare("SELECT COUNT(*) AS cnt FROM plugin_mailbox_attachments")
+        .get() as { cnt: number };
+      expect(remainingMsgs.cnt).toBe(0);
+      expect(remainingAtts.cnt).toBe(0);
+    } finally {
+      console.error = originalError;
+    }
+  });
 });

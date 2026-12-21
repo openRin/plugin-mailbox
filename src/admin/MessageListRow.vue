@@ -29,16 +29,32 @@ function handleRowClick(event: MouseEvent) {
   }
   emit("open", props.message.id);
 }
+
+function handleRowKeydown(event: KeyboardEvent) {
+  if (event.target !== event.currentTarget) return;
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  if (props.selectMode) {
+    emit("toggleSelect", props.message.id, event.shiftKey);
+    return;
+  }
+  emit("open", props.message.id);
+}
 </script>
 
 <template>
   <div
     class="mailbox-message-row"
+    role="button"
+    tabindex="0"
+    :aria-current="!props.selectMode && props.active ? 'true' : undefined"
+    :aria-pressed="props.selectMode ? props.selected : undefined"
     :data-active="!props.selectMode && props.active ? 'true' : undefined"
     :data-selecting="props.selectMode ? 'true' : undefined"
     :data-selected="props.selectMode && props.selected ? 'true' : undefined"
     :data-unread="!props.message.isRead ? 'true' : undefined"
     @click="handleRowClick($event)"
+    @keydown="handleRowKeydown($event)"
   >
     <div class="mailbox-message-row-inner">
       <div v-if="props.selectMode" class="mailbox-row-checkbox" @click.stop>
@@ -70,6 +86,7 @@ function handleRowClick(event: MouseEvent) {
                 variant="ghost"
                 class="mailbox-row-action-btn"
                 :title="props.message.isRead ? t('markUnread') : t('markRead')"
+                :aria-label="props.message.isRead ? t('markUnread') : t('markRead')"
                 @click="emit('toggleRead', props.message)"
               >
                 <Mail v-if="props.message.isRead" :size="13" />
@@ -81,6 +98,7 @@ function handleRowClick(event: MouseEvent) {
                 variant="ghost"
                 class="mailbox-row-action-btn"
                 :title="t('deleteMessage')"
+                :aria-label="t('deleteMessage')"
                 @click="emit('delete', props.message.id)"
               >
                 <Trash2 :size="13" />

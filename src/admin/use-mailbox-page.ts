@@ -68,26 +68,34 @@ export function useMailboxPage() {
     }
   }
 
+  let messagesReqSeq = 0;
+  let openMessageReqSeq = 0;
+
   async function loadMessages(append = false) {
-    if (!selectedMailboxId.value) {
+    const seq = ++messagesReqSeq;
+    const mailboxId = selectedMailboxId.value;
+    if (!mailboxId) {
       messages.value = [];
       totalMessages.value = 0;
+      loadingMessages.value = false;
       return;
     }
     loadingMessages.value = true;
     try {
-      const res = await mailboxApi.listMessages(selectedMailboxId.value, {
+      const res = await mailboxApi.listMessages(mailboxId, {
         q: searchQuery.value,
         unreadOnly: filterMode.value === "unread",
         limit: 30,
         offset: append ? messages.value.length : 0,
       });
+      if (seq !== messagesReqSeq) return;
       messages.value = append ? [...messages.value, ...res.items] : res.items;
       totalMessages.value = res.total;
     } catch (err) {
+      if (seq !== messagesReqSeq) return;
       toast.error(err instanceof Error ? err.message : "Failed");
     } finally {
-      loadingMessages.value = false;
+      if (seq === messagesReqSeq) loadingMessages.value = false;
     }
   }
 
@@ -100,8 +108,13 @@ export function useMailboxPage() {
     },
   });
 
-  watch(selectedMailboxId, () => {
+  function closeMessage() {
+    openMessageReqSeq += 1;
     activeMessage.value = null;
+  }
+
+  watch(selectedMailboxId, () => {
+    closeMessage();
     selection.clearSelection();
     void loadMessages(false);
   });
@@ -118,15 +131,17 @@ export function useMailboxPage() {
 
   function selectMailbox(id: number) {
     if (selectedMailboxId.value === id) {
-      activeMessage.value = null;
+      closeMessage();
       return;
     }
     selectedMailboxId.value = id;
   }
 
   async function openMessage(id: number) {
+    const seq = ++openMessageReqSeq;
     try {
       const res = await mailboxApi.getMessage(id, true);
+      if (seq !== openMessageReqSeq) return;
       activeMessage.value = res.item;
       const target = messages.value.find((m) => m.id === id);
       if (target && !target.isRead) {
@@ -135,6 +150,7 @@ export function useMailboxPage() {
         if (mb && mb.unreadCount > 0) mb.unreadCount -= 1;
       }
     } catch (err) {
+      if (seq !== openMessageReqSeq) return;
       toast.error(err instanceof Error ? err.message : "Failed");
     }
   }
@@ -174,21 +190,33 @@ export function useMailboxPage() {
     }
   }
 
+  function showActionError(err: unknown) {
+    toast.error(err instanceof Error ? err.message : "Failed");
+  }
+
   async function toggleActiveRead(isRead: boolean) {
     if (!activeMessage.value) return;
     const row = messages.value.find((m) => m.id === activeMessage.value!.id);
     if (row) {
       await toggleRowRead(row);
     } else {
-      await mailboxApi.setMessageRead(activeMessage.value.id, isRead);
-      activeMessage.value.isRead = isRead;
+      try {
+        await mailboxApi.setMessageRead(activeMessage.value.id, isRead);
+        activeMessage.value.isRead = isRead;
+      } catch (err) {
+        showActionError(err);
+      }
     }
   }
 
   async function handleMarkAllRead() {
     if (!selectedMailboxId.value) return;
-    await mailboxApi.markAllRead(selectedMailboxId.value);
-    await Promise.all([loadMailboxes(true), loadMessages(false)]);
+    try {
+      await mailboxApi.markAllRead(selectedMailboxId.value);
+      await Promise.all([loadMailboxes(true), loadMessages(false)]);
+    } catch (err) {
+      showActionError(err);
+    }
   }
 
   async function copyAddress(address: string) {
@@ -223,9 +251,13 @@ export function useMailboxPage() {
   }
 
   async function toggleMailboxEnabled(mb: MailboxSummaryDTO) {
-    await mailboxApi.updateMailbox(mb.id, { enabled: !mb.enabled });
-    await loadMailboxes(true);
-    void checkRoutingStatus();
+    try {
+      await mailboxApi.updateMailbox(mb.id, { enabled: !mb.enabled });
+      await loadMailboxes(true);
+      void checkRoutingStatus();
+    } catch (err) {
+      showActionError(err);
+    }
   }
 
   async function deleteMailbox(mb: MailboxSummaryDTO) {
@@ -237,10 +269,14 @@ export function useMailboxPage() {
       tone: "danger",
     });
     if (!ok) return;
-    await mailboxApi.deleteMailbox(mb.id);
-    toast.success(t("deleted"));
-    await loadMailboxes(false);
-    void checkRoutingStatus();
+    try {
+      await mailboxApi.deleteMailbox(mb.id);
+      toast.success(t("deleted"));
+      await loadMailboxes(false);
+      void checkRoutingStatus();
+    } catch (err) {
+      showActionError(err);
+    }
   }
 
   return {
@@ -266,6 +302,7 @@ export function useMailboxPage() {
     checkRoutingStatus,
     loadMessages,
     selectMailbox,
+    closeMessage,
     openMessage,
     toggleRowRead,
     deleteMessageById,

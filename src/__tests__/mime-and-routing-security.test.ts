@@ -125,6 +125,33 @@ describe("MIME parser security hardening", () => {
     }
   });
 
+  test("preserves validated cid: inline image src references while blocking XSS", async () => {
+    const html = [
+      '<p>Logo: <img src="cid:logo-1" alt="Logo" onerror="alert(1)"></p>',
+      '<p>Outlook: <img src="CID:image001.png@01D8ABCD.12345678"></p>',
+      '<p>Dup: <img src="cid:logo-1"></p>',
+      '<p>Bad scheme: <img src="cid:javascript:alert(1)"></p>',
+      '<p>Bad chars: <img src="cid:bad/path?x=1"></p>',
+      '<p>Bad tag: <a href="cid:logo-1">link</a></p>',
+      '<p>Bad img js: <img src="javascript:alert(2)"></p>',
+      '<script>var x = \'<img src="cid:in-script">\';</script>',
+    ].join("\n");
+
+    const parsed = await parseInboundEmail(
+      makeRawEmailMessage(`Content-Type: text/html; charset=utf-8\r\n\r\n${html}`),
+    );
+
+    expect(parsed.htmlBody).toContain('src="cid:logo-1"');
+    expect(parsed.htmlBody).toContain('src="cid:image001.png@01D8ABCD.12345678"');
+    expect(parsed.htmlBody).not.toContain("cid-placeholder.invalid");
+    expect(parsed.htmlBody).not.toContain("onerror");
+    expect(parsed.htmlBody).not.toContain("javascript:");
+    expect(parsed.htmlBody).not.toContain("cid:bad/path");
+    expect(parsed.htmlBody).not.toContain('href="cid:logo-1"');
+    expect(parsed.htmlBody).not.toContain("<script");
+    expect(parsed.htmlBody).not.toContain("cid:in-script");
+  });
+
   test("caps total walked MIME parts at MAX_MIME_PARTS (128)", async () => {
     const totalChildren = MAX_MIME_PARTS + 80;
     const chunks = ['Content-Type: multipart/mixed; boundary="many"', ""];
@@ -257,5 +284,92 @@ describe("routing-check hardening", () => {
     for (const entry of bothFailTracked) {
       expect(entry.wasCancelled()).toBe(true);
     }
+  });
+
+  test("guards CF_ZONE_ID fallback across multiple domains and mismatched zone lookups", async () => {
+    const sqlite = new Database(":memory:");
+    const db = createTestD1(sqlite);
+    await ensureMailboxTables(db);
+
+    const routingUrls: string[] = [];
+    const mockFetchMulti: typeof fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("cloudflare-dns.com")) {
+        return new Response(
+          JSON.stringify({ Answer: [{ type: 15, data: "10 route1.mx.cloudflare.net." }] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/zones?name=")) {
+        return new Response("unauthorized", { status: 401 });
+      }
+      routingUrls.push(url);
+      return new Response(JSON.stringify({ success: true, result: { enabled: true } }), { status: 200 });
+    }) as typeof fetch;
+
+    const multiStatus = await checkEmailRoutingStatus(
+      db,
+      { CF_API_TOKEN: "tok", CF_ZONE_ID: "single-zone-id" },
+      ["alpha.example", "beta.example"],
+      { total: 2, enabled: 2 },
+      mockFetchMulti,
+    );
+    expect(multiStatus.cfApiChecked).toBe(false);
+    expect(routingUrls).toHaveLength(0);
+
+    // Single domain where /zones?name= returns 200 empty result must NOT fall back to CF_ZONE_ID
+    const mockFetchEmpty: typeof fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("cloudflare-dns.com")) {
+        return new Response(
+          JSON.stringify({ Answer: [{ type: 15, data: "10 route1.mx.cloudflare.net." }] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/zones?name=")) {
+        return new Response(JSON.stringify({ success: true, result: [] }), { status: 200 });
+      }
+      routingUrls.push(url);
+      return new Response("unexpected", { status: 500 });
+    }) as typeof fetch;
+
+    const emptyStatus = await checkEmailRoutingStatus(
+      db,
+      { CF_API_TOKEN: "tok", CF_ZONE_ID: "other-zone-id" },
+      ["missing.example"],
+      { total: 1, enabled: 1 },
+      mockFetchEmpty,
+    );
+    expect(emptyStatus.cfApiChecked).toBe(false);
+    expect(routingUrls).toHaveLength(0);
+
+    // Single domain where /zones?name= returns a mismatched zone name must be rejected
+    const mockFetchMismatch: typeof fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("cloudflare-dns.com")) {
+        return new Response(
+          JSON.stringify({ Answer: [{ type: 15, data: "10 route1.mx.cloudflare.net." }] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/zones?name=")) {
+        return new Response(
+          JSON.stringify({ success: true, result: [{ id: "wrong-id", name: "other.example" }] }),
+          { status: 200 },
+        );
+      }
+      routingUrls.push(url);
+      return new Response("unexpected", { status: 500 });
+    }) as typeof fetch;
+
+    const mismatchStatus = await checkEmailRoutingStatus(
+      db,
+      { CF_API_TOKEN: "tok", CF_ZONE_ID: "fallback-id" },
+      ["expected.example"],
+      { total: 1, enabled: 1 },
+      mockFetchMismatch,
+    );
+    expect(mismatchStatus.cfApiChecked).toBe(false);
+    expect(routingUrls).toHaveLength(0);
   });
 });

@@ -5,7 +5,7 @@ import {
   MAILBOX_BATCH_DELETE_TASK,
   normalizeBatchDeleteIds,
 } from "./server/batch-delete.ts";
-import { ensureMailboxTables, MAILBOX_MIGRATIONS } from "./migrations.ts";
+import { MAILBOX_MIGRATIONS } from "./migrations.ts";
 import { normalizeEmailAddress } from "./server/mime-decode.ts";
 import { parseInboundEmail } from "./server/mime-parser.ts";
 import {
@@ -44,8 +44,7 @@ export const mailboxServerPlugin = defineServerPlugin({
         queue.register(MAILBOX_BATCH_DELETE_TASK, async (data, qCtx) => {
           const ids = normalizeBatchDeleteIds(data.ids);
           if (ids.length === 0) return;
-          await ensureMailboxTables(qCtx.db);
-          await deleteMessagesChunked(qCtx.db, qCtx.env, ids);
+          await withMailboxSchema(qCtx.db, () => deleteMessagesChunked(qCtx.db, qCtx.env, ids));
         }),
       );
     };

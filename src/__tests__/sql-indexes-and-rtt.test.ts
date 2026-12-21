@@ -456,13 +456,15 @@ describe("@openrin/plugin-mailbox SQL indexes & RTT optimizations", () => {
     expect(t.rpcs[0]!.sqls).toHaveLength(3);
     expect(t.rpcs[0]!.sqls[2]).toContain("AND is_read = 0");
 
-    // DELETE /mailboxes/:id batches the 2 DELETEs into 1 db.batch RTT
+    // DELETE /mailboxes/:id chunks message ids (<=80) and batches final message + mailbox DELETEs
     t = harness.swapFreshProxy();
     const delRes = await harness.call(`/v1/admin/mailbox/mailboxes/${mbId}`, { method: "DELETE" });
     expect(delRes.status).toBe(200);
-    expect(t.rpcs).toHaveLength(1);
-    expect(t.rpcs[0]!.kind).toBe("batch");
-    expect(t.rpcs[0]!.sqls).toHaveLength(2);
+    expect(t.rpcs).toHaveLength(2);
+    expect(t.rpcs[0]!.kind).toBe("all");
+    expect(t.rpcs[0]!.sqls[0]).toContain("LIMIT ?");
+    expect(t.rpcs[1]!.kind).toBe("batch");
+    expect(t.rpcs[1]!.sqls).toHaveLength(2);
   });
 
   test("readInboundTelemetry runs indexed per-mailbox fallback only when meta lacks both signals", async () => {

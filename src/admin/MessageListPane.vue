@@ -80,11 +80,12 @@ const selectedCountLabel = computed(() =>
 <template>
   <section class="mailbox-pane-list">
     <div class="mailbox-pane-header">
-      <RinRow v-if="props.selectedMailbox" :gap="2" align="center" style="min-width: 0">
+      <RinRow v-if="props.selectedMailbox" :gap="2" align="center" style="min-width: 0; flex: 1 1 auto">
         <button
           type="button"
           class="mailbox-copy-pill"
           :title="t('copyAddress')"
+          :aria-label="`${t('copyAddress')}: ${props.selectedMailbox.address}`"
           @click="emit('copyAddress', props.selectedMailbox.address)"
         >
           <span class="mailbox-copy-text">{{ props.selectedMailbox.address }}</span>
@@ -111,6 +112,7 @@ const selectedCountLabel = computed(() =>
           size="sm"
           variant="ghost"
           :title="t('markAllRead')"
+          :aria-label="t('markAllRead')"
           @click="emit('markAllRead')"
         >
           <CheckCheck :size="14" />
@@ -121,6 +123,7 @@ const selectedCountLabel = computed(() =>
           variant="ghost"
           :disabled="props.loading"
           :title="t('refresh')"
+          :aria-label="t('refresh')"
           @click="emit('refresh')"
         >
           <RefreshCw :size="14" :class="props.loading ? 'mailbox-spin' : undefined" />
@@ -129,12 +132,13 @@ const selectedCountLabel = computed(() =>
     </div>
 
     <div class="mailbox-search-strip">
-      <Search :size="14" />
+      <Search :size="14" aria-hidden="true" />
       <input
         :value="props.searchQuery"
         type="search"
         class="mailbox-search-input"
         :placeholder="t('searchPlaceholder')"
+        :aria-label="t('searchPlaceholder')"
         @input="emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
         @keyup.enter="emit('search')"
       />
@@ -144,6 +148,7 @@ const selectedCountLabel = computed(() =>
         size="sm"
         variant="ghost"
         :title="t('clearSearch')"
+        :aria-label="t('clearSearch')"
         @click="emit('clearSearch')"
       >
         <X :size="13" />

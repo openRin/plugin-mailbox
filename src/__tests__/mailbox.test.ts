@@ -514,6 +514,7 @@ describe("@openrin/plugin-mailbox", () => {
     const detailRes = await callApi(`/v1/admin/mailbox/messages/${msgId}`);
     const detailJson = (await detailRes.json()) as {
       item: {
+        htmlBody: string;
         attachments: Array<{
           id: number;
           filename: string;
@@ -525,6 +526,7 @@ describe("@openrin/plugin-mailbox", () => {
         }>;
       };
     };
+    expect(detailJson.item.htmlBody).toContain('src="cid:logo-1"');
     expect(detailJson.item.attachments).toHaveLength(2);
     const [imgAtt, pdfAtt] = detailJson.item.attachments;
     expect(imgAtt!.isImage).toBe(true);

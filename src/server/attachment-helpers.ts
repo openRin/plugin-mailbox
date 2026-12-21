@@ -30,7 +30,14 @@ export async function deleteR2KeysChunked(
   const uniqueKeys = [...new Set(keys.filter(Boolean))];
   if (uniqueKeys.length === 0) return;
   for (const chunk of chunkArray(uniqueKeys, R2_DELETE_CHUNK_SIZE)) {
-    await r2.delete(chunk).catch(() => {});
+    try {
+      await r2.delete(chunk);
+    } catch (err) {
+      console.error(
+        `[plugin-mailbox] Failed to delete ${chunk.length} R2 attachment object(s):`,
+        err,
+      );
+    }
   }
 }
 

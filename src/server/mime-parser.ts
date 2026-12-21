@@ -1,5 +1,5 @@
-import { sanitizeRenderedHtml } from "@openrin/markdown/edge";
 import type { InboundEmailMessage } from "@openrin/plugin-kernel/server";
+import { buildEmailSnippet, sanitizeEmailHtml } from "./html-sanitize.ts";
 import {
   decodeBase64ToBytes,
   decodeBytesWithCharset,
@@ -203,75 +203,7 @@ function walkMimeEntity(
   }
 }
 
-function isTagBoundary(code: number): boolean {
-  return Number.isNaN(code) || code <= 32 || code === 62 || code === 47;
-}
-
-function matchesAsciiInsensitive(str: string, pos: number, target: string): boolean {
-  if (pos + target.length > str.length) return false;
-  for (let i = 0; i < target.length; i += 1) {
-    const code = str.charCodeAt(pos + i);
-    const lower = code >= 65 && code <= 90 ? code + 32 : code;
-    if (lower !== target.charCodeAt(i)) return false;
-  }
-  return true;
-}
-
-function skipRawTextBlock(html: string, tagName: "script" | "style", openEnd: number): number {
-  const closeToken = `</${tagName}`;
-  let searchPos = openEnd;
-  while (searchPos < html.length) {
-    const closeIdx = html.indexOf("<", searchPos);
-    if (closeIdx === -1) return html.length;
-    const afterName = closeIdx + closeToken.length;
-    if (matchesAsciiInsensitive(html, closeIdx, closeToken) && isTagBoundary(html.charCodeAt(afterName))) {
-      const closeGt = html.indexOf(">", afterName);
-      return closeGt === -1 ? html.length : closeGt + 1;
-    }
-    searchPos = closeIdx + 1;
-  }
-  return html.length;
-}
-
-function stripHtmlToText(html: string): string {
-  const len = html.length;
-  const parts: string[] = [];
-  let i = 0;
-  while (i < len) {
-    const lt = html.indexOf("<", i);
-    if (lt === -1) {
-      parts.push(html.slice(i));
-      break;
-    }
-    if (lt > i) parts.push(html.slice(i, lt));
-    const gt = html.indexOf(">", lt + 1);
-    if (gt === -1) break;
-    if (matchesAsciiInsensitive(html, lt, "<script") && isTagBoundary(html.charCodeAt(lt + 7))) {
-      i = skipRawTextBlock(html, "script", gt + 1);
-    } else if (matchesAsciiInsensitive(html, lt, "<style") && isTagBoundary(html.charCodeAt(lt + 6))) {
-      i = skipRawTextBlock(html, "style", gt + 1);
-    } else {
-      i = gt + 1;
-    }
-    parts.push(" ");
-  }
-  return parts.join("");
-}
-
-async function sanitizeEmailHtml(html: string): Promise<string> {
-  if (!html.trim()) return "";
-  try {
-    return await sanitizeRenderedHtml(html);
-  } catch {
-    return "";
-  }
-}
-
-export function buildEmailSnippet(textBody: string, htmlBody: string): string {
-  const source = textBody.trim() ? textBody : stripHtmlToText(htmlBody);
-  const collapsed = source.replace(/\s+/g, " ").trim();
-  return collapsed.length > 220 ? `${collapsed.slice(0, 217)}...` : collapsed;
-}
+export { buildEmailSnippet, sanitizeEmailHtml } from "./html-sanitize.ts";
 
 export async function parseInboundEmail(message: InboundEmailMessage): Promise<ParsedInboundEmail> {
   const fromHeader = parseAddressHeader(message.headers.get("from") || message.from);
