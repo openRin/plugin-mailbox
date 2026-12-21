@@ -10,10 +10,10 @@ import {
   Trash2,
 } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import type { MailboxMessageDetailDTO, MailboxSummaryDTO } from "../server/types.ts";
 import { mailboxApi } from "./api.ts";
 import EmailAttachmentsBar from "./EmailAttachmentsBar.vue";
 import { formatBytes, formatFullDateTime, getSenderInitial } from "./format.ts";
-import type { MailboxMessageDetailDTO, MailboxSummaryDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{
@@ -44,7 +44,12 @@ async function resolveInlineCidImages(msg: MailboxMessageDetailDTO | null) {
   if (!msg?.htmlBody || !msg.attachments.length) return;
 
   const cidAttachments = msg.attachments.filter(
-    (att) => att.contentId && att.downloadable && att.id && att.isImage && msg.htmlBody.includes(`cid:${att.contentId}`),
+    (att) =>
+      att.contentId &&
+      att.downloadable &&
+      att.id &&
+      att.isImage &&
+      msg.htmlBody.includes(`cid:${att.contentId}`),
   );
   if (cidAttachments.length === 0) return;
 

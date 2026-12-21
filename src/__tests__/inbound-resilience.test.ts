@@ -10,11 +10,7 @@ import type {
 } from "@openrin/plugin-kernel/server";
 import { ensureMailboxTables } from "../migrations.ts";
 import { MAILBOX_BATCH_DELETE_TASK } from "../server/batch-delete.ts";
-import {
-  isMissingSchemaError,
-  isTransientD1Error,
-  runD1WithRetry,
-} from "../server/d1-retry.ts";
+import { isMissingSchemaError, isTransientD1Error, runD1WithRetry } from "../server/d1-retry.ts";
 import { recordInboundTelemetry } from "../server/routing-check.ts";
 import mailboxServerPlugin from "../server.ts";
 
@@ -88,8 +84,7 @@ function createTrackedD1(
     db: base as RinD1Database,
     queries,
     batchSizes,
-    ddlCount: () =>
-      queries.filter((q) => /^\s*(?:CREATE|ALTER|DROP|PRAGMA)\b/i.test(q)).length,
+    ddlCount: () => queries.filter((q) => /^\s*(?:CREATE|ALTER|DROP|PRAGMA)\b/i.test(q)).length,
     reset: () => {
       queries.length = 0;
       batchSizes.length = 0;
@@ -97,7 +92,10 @@ function createTrackedD1(
   };
 }
 
-function makeMessage(to: string, subject = "Burst Test"): InboundEmailMessage & {
+function makeMessage(
+  to: string,
+  subject = "Burst Test",
+): InboundEmailMessage & {
   rejectedReason: string | null;
 } {
   const raw = `From: npm <support@npmjs.com>\r\nTo: ${to}\r\nSubject: ${subject}\r\n\r\nPublished!`;
@@ -182,9 +180,9 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
       .prepare("SELECT value FROM plugin_mailbox_meta WHERE key = 'total_inbound_count'")
       .get() as { value: string };
     expect(row.value).toBe("3");
-    const count = sqlite
-      .prepare("SELECT COUNT(*) AS cnt FROM plugin_mailbox_messages")
-      .get() as { cnt: number };
+    const count = sqlite.prepare("SELECT COUNT(*) AS cnt FROM plugin_mailbox_messages").get() as {
+      cnt: number;
+    };
     expect(count.cnt).toBe(3);
   });
 
@@ -233,9 +231,9 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     expect(msg.rejectedReason).toBeNull();
     expect(tracked.ddlCount()).toBe(11);
 
-    const inserted = sqlite
-      .prepare("SELECT subject FROM plugin_mailbox_messages")
-      .get() as { subject: string } | null;
+    const inserted = sqlite.prepare("SELECT subject FROM plugin_mailbox_messages").get() as {
+      subject: string;
+    } | null;
     expect(inserted?.subject).toBe("Partial schema");
   });
 
@@ -252,7 +250,7 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     expect(isTransientD1Error(new Error("D1_ERROR: UNIQUE constraint failed: foo.bar"))).toBe(
       false,
     );
-    expect(isTransientD1Error(new Error("D1_ERROR: near \"SELEC\": syntax error"))).toBe(false);
+    expect(isTransientD1Error(new Error('D1_ERROR: near "SELEC": syntax error'))).toBe(false);
     expect(isTransientD1Error(new Error("D1_ERROR: no such table: foo"))).toBe(false);
 
     const delays: number[] = [];
@@ -325,9 +323,10 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     const readMap = () =>
       new Map(
         (
-          sqlite
-            .prepare("SELECT key, value FROM plugin_mailbox_meta")
-            .all() as Array<{ key: string; value: string }>
+          sqlite.prepare("SELECT key, value FROM plugin_mailbox_meta").all() as Array<{
+            key: string;
+            value: string;
+          }>
         ).map((r) => [r.key, r.value]),
       );
 
@@ -444,12 +443,15 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     expect(queueHandler).toBeDefined();
 
     const freshQueueDb = createTrackedD1(sqlite);
-    await queueHandler!({ ids: [msgId] }, {
-      db: freshQueueDb.db,
-      env: {},
-      attempts: 1,
-      isFinalAttempt: false,
-    });
+    await queueHandler!(
+      { ids: [msgId] },
+      {
+        db: freshQueueDb.db,
+        env: {},
+        attempts: 1,
+        isFinalAttempt: false,
+      },
+    );
     expect(freshQueueDb.ddlCount()).toBe(0);
     const remaining = sqlite
       .prepare("SELECT COUNT(*) AS cnt FROM plugin_mailbox_messages")

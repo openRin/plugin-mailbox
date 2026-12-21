@@ -1,19 +1,19 @@
 import { defineServerPlugin, type QueueService } from "@openrin/plugin-kernel/server";
+import { MAILBOX_MIGRATIONS } from "./migrations.ts";
 import { prepareSaveMessageAttachments } from "./server/attachments.ts";
 import {
   deleteMessagesChunked,
   MAILBOX_BATCH_DELETE_TASK,
   normalizeBatchDeleteIds,
 } from "./server/batch-delete.ts";
-import { MAILBOX_MIGRATIONS } from "./migrations.ts";
 import { normalizeEmailAddress } from "./server/mime-decode.ts";
 import { parseInboundEmail } from "./server/mime-parser.ts";
+import { createMailboxRoutes } from "./server/routes.ts";
+import { withMailboxSchema } from "./server/routes-helpers.ts";
 import {
   prepareInboundTelemetryStatements,
   recordInboundTelemetry,
 } from "./server/routing-check.ts";
-import { withMailboxSchema } from "./server/routes-helpers.ts";
-import { createMailboxRoutes } from "./server/routes.ts";
 
 export const mailboxServerPlugin = defineServerPlugin({
   id: "mailbox",

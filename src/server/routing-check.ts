@@ -29,7 +29,7 @@ interface CfEmailRule {
 
 function normalizeMxData(raw: string): string {
   const parts = raw.trim().split(/\s+/);
-  const host = parts.length >= 2 ? parts[parts.length - 1]! : parts[0] ?? "";
+  const host = parts.length >= 2 ? parts[parts.length - 1]! : (parts[0] ?? "");
   return host.replace(/\.+$/, "").toLowerCase();
 }
 
@@ -168,10 +168,9 @@ export async function checkEmailRoutingStatus(
   fetchFn: typeof fetch = fetch,
   preloaded?: { metaRows: readonly InboundMetaRow[]; mailboxIds: readonly number[] },
 ): Promise<MailboxRoutingStatusDTO> {
-  const uniqueDomains = [...new Set(rawDomains.map((d) => d.trim().toLowerCase()).filter(Boolean))].slice(
-    0,
-    5,
-  );
+  const uniqueDomains = [
+    ...new Set(rawDomains.map((d) => d.trim().toLowerCase()).filter(Boolean)),
+  ].slice(0, 5);
   const allowEnvZoneFallback = uniqueDomains.length === 1;
   const [telemetry, domainResults] = await Promise.all([
     readInboundTelemetry(db, preloaded),
@@ -199,9 +198,7 @@ export async function checkEmailRoutingStatus(
 
   const cfCheckedDomains = domainResults.filter((d) => d.cfWorkerTargets !== undefined);
   const cfApiChecked = cfCheckedDomains.length > 0;
-  const workerTargets = [
-    ...new Set(cfCheckedDomains.flatMap((d) => d.cfWorkerTargets ?? [])),
-  ];
+  const workerTargets = [...new Set(cfCheckedDomains.flatMap((d) => d.cfWorkerTargets ?? []))];
 
   let state: RoutingOverallState;
   if (domainResults.some((d) => d.mxStatus === "missing")) {

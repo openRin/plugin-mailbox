@@ -24,7 +24,10 @@ const { t } = useMailboxI18n();
 const visible = computed(() => {
   if (!props.status) return false;
   if (props.status.state === "connected") return false;
-  if (props.dismissed && (props.status.state === "unverified" || props.status.state === "check_failed")) {
+  if (
+    props.dismissed &&
+    (props.status.state === "unverified" || props.status.state === "check_failed")
+  ) {
     return false;
   }
   return true;
@@ -35,8 +38,8 @@ const tone = computed<"danger" | "warning">(() => {
   return s === "mx_missing" || s === "no_worker_rule" ? "danger" : "warning";
 });
 
-const domainList = computed(() =>
-  (props.status?.domains ?? []).map((d) => d.domain).join(", ") || "your domain",
+const domainList = computed(
+  () => (props.status?.domains ?? []).map((d) => d.domain).join(", ") || "your domain",
 );
 
 const bannerText = computed(() => {

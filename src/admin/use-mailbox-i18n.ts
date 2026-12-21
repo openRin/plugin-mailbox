@@ -42,7 +42,9 @@ export function preloadMailboxLocale(locale?: string): Promise<MailboxDictionary
 }
 
 export function useMailboxI18n() {
-  const locale = computed(() => resolveMailboxLocaleCode(externalLocale?.value ?? fallbackLocale.value));
+  const locale = computed(() =>
+    resolveMailboxLocaleCode(externalLocale?.value ?? fallbackLocale.value),
+  );
   if (!loadedDicts.value[locale.value]) {
     void preloadMailboxLocale(locale.value);
   }

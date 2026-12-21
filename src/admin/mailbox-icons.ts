@@ -3,6 +3,7 @@ import {
   Bot,
   Briefcase,
   Code2,
+  CreditCard,
   Globe,
   Headset,
   Heart,
@@ -12,15 +13,11 @@ import {
   ShoppingBag,
   Star,
   User,
-  CreditCard,
 } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { MailboxColorId, MailboxIconId } from "../server/types.ts";
 
-export const MAILBOX_LUCIDE_ICONS: Record<
-  Exclude<MailboxIconId, "" | "letter">,
-  Component
-> = {
+export const MAILBOX_LUCIDE_ICONS: Record<Exclude<MailboxIconId, "" | "letter">, Component> = {
   user: User,
   headset: Headset,
   briefcase: Briefcase,

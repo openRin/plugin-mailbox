@@ -8,19 +8,10 @@ import {
   RinSegmented,
   RinSkeleton,
 } from "@openrin/ui";
-import {
-  CheckCheck,
-  Copy,
-  Inbox,
-  ListChecks,
-  RefreshCw,
-  Search,
-  Trash2,
-  X,
-} from "lucide-vue-next";
+import { CheckCheck, Copy, Inbox, ListChecks, RefreshCw, Search, Trash2, X } from "lucide-vue-next";
 import { computed } from "vue";
-import MessageListRow from "./MessageListRow.vue";
 import type { MailboxMessageListItemDTO, MailboxSummaryDTO } from "../server/types.ts";
+import MessageListRow from "./MessageListRow.vue";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

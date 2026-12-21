@@ -2,9 +2,9 @@
 import { RinColumn, RinDialog, RinRow } from "@openrin/ui";
 import { Download, Paperclip } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import type { MailboxAttachmentDTO } from "../server/types.ts";
 import { mailboxApi } from "./api.ts";
 import { formatBytes } from "./format.ts";
-import type { MailboxAttachmentDTO } from "../server/types.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

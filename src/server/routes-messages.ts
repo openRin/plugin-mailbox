@@ -50,14 +50,19 @@ export function registerMessageRoutes(
     }
     const q = (c.req.query("q") ?? "").trim();
     const unreadOnly = c.req.query("unreadOnly") === "1";
-    const limit = Math.min(100, Math.max(1, Number.parseInt(c.req.query("limit") ?? "30", 10) || 30));
+    const limit = Math.min(
+      100,
+      Math.max(1, Number.parseInt(c.req.query("limit") ?? "30", 10) || 30),
+    );
     const offset = Math.max(0, Number.parseInt(c.req.query("offset") ?? "0", 10) || 0);
 
     const conditions = ["mailbox_id = ?"];
     const args: unknown[] = [mailboxId];
     if (unreadOnly) conditions.push("is_read = 0");
     if (q) {
-      conditions.push("(subject LIKE ? OR from_address LIKE ? OR from_name LIKE ? OR snippet LIKE ?)");
+      conditions.push(
+        "(subject LIKE ? OR from_address LIKE ? OR from_name LIKE ? OR snippet LIKE ?)",
+      );
       const pat = `%${q}%`;
       args.push(pat, pat, pat, pat);
     }
@@ -96,7 +101,9 @@ export function registerMessageRoutes(
     const db = getDb();
     await withMailboxSchema(db, () =>
       db
-        .prepare("UPDATE plugin_mailbox_messages SET is_read = 1 WHERE mailbox_id = ? AND is_read = 0")
+        .prepare(
+          "UPDATE plugin_mailbox_messages SET is_read = 1 WHERE mailbox_id = ? AND is_read = 0",
+        )
         .bind(mailboxId)
         .run(),
     );
@@ -114,7 +121,9 @@ export function registerMessageRoutes(
       ...(shouldMarkRead
         ? [
             db
-              .prepare("UPDATE plugin_mailbox_messages SET is_read = 1 WHERE id = ? AND is_read = 0")
+              .prepare(
+                "UPDATE plugin_mailbox_messages SET is_read = 1 WHERE id = ? AND is_read = 0",
+              )
               .bind(id),
           ]
         : []),
@@ -171,11 +180,14 @@ export function registerMessageRoutes(
     const db = getDb();
     const updated = await withMailboxSchema(db, () =>
       db
-        .prepare("UPDATE plugin_mailbox_messages SET is_read = ? WHERE id = ? RETURNING id, is_read")
+        .prepare(
+          "UPDATE plugin_mailbox_messages SET is_read = ? WHERE id = ? RETURNING id, is_read",
+        )
         .bind(parsed.output.isRead ? 1 : 0, id)
         .first<{ id: number; is_read: number }>(),
     );
-    if (!updated) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
+    if (!updated)
+      return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
     return c.json({ ok: true, isRead: updated.is_read === 1 });
   });
 
@@ -184,7 +196,12 @@ export function registerMessageRoutes(
     const parsed = v.safeParse(BatchDeleteMessagesSchema, body);
     if (!parsed.success) {
       return c.json(
-        { error: { code: "VALIDATION_ERROR", message: parsed.issues[0]?.message ?? "Invalid payload" } },
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: parsed.issues[0]?.message ?? "Invalid payload",
+          },
+        },
         400,
       );
     }
@@ -211,7 +228,9 @@ export function registerMessageRoutes(
       );
     }
 
-    const deletedCount = await withMailboxSchema(db, () => deleteMessagesChunked(db, env, uniqueIds));
+    const deletedCount = await withMailboxSchema(db, () =>
+      deleteMessagesChunked(db, env, uniqueIds),
+    );
     return c.json({ ok: true, mode: "sync" as const, deletedCount });
   });
 
@@ -227,7 +246,8 @@ export function registerMessageRoutes(
         .bind(id)
         .first<{ id: number }>(),
     );
-    if (!removed) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
+    if (!removed)
+      return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
     return c.json({ ok: true });
   });
 }

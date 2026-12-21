@@ -3,13 +3,10 @@ import { describe, expect, test } from "bun:test";
 import type { RinD1Database } from "@openrin/contracts";
 import { Router } from "@openrin/contracts/router";
 import { createKernel } from "@openrin/plugin-kernel";
-import type {
-  EmailHandlerContext,
-  InboundEmailMessage,
-} from "@openrin/plugin-kernel/server";
+import type { EmailHandlerContext, InboundEmailMessage } from "@openrin/plugin-kernel/server";
+import { ensureMailboxTables } from "../migrations.ts";
 import { decodeRfc2047, normalizeEmailAddress } from "../server/mime-decode.ts";
 import { parseInboundEmail } from "../server/mime-parser.ts";
-import { ensureMailboxTables } from "../migrations.ts";
 import { createMailboxRoutes } from "../server/routes.ts";
 import mailboxServerPlugin from "../server.ts";
 
@@ -23,7 +20,10 @@ function createTestD1(sqlite: Database): RinD1Database {
               return (sqlite.prepare(sql).get(...(args as never[])) as T | undefined) ?? null;
             },
             async all<T = Record<string, unknown>>() {
-              return { results: sqlite.prepare(sql).all(...(args as never[])) as T[], success: true };
+              return {
+                results: sqlite.prepare(sql).all(...(args as never[])) as T[],
+                success: true,
+              };
             },
             async run() {
               sqlite.prepare(sql).run(...(args as never[]));
@@ -136,7 +136,11 @@ function setupPluginHarness() {
     {},
   );
 
-  const callApi = (path: string, init: RequestInit = {}, role: "admin" | "author" | null = "admin") => {
+  const callApi = (
+    path: string,
+    init: RequestInit = {},
+    role: "admin" | "author" | null = "admin",
+  ) => {
     currentUser = role ? { role } : null;
     return app.fetch(new Request(`https://rin.example${path}`, init), {});
   };
@@ -205,7 +209,12 @@ describe("@openrin/plugin-mailbox", () => {
     expect(parsed.htmlBody).not.toContain("<script>");
     expect(parsed.htmlBody).not.toContain("onerror");
     expect(parsed.attachments).toMatchObject([
-      { filename: "invoice.pdf", contentType: "application/pdf", size: 9, disposition: "attachment" },
+      {
+        filename: "invoice.pdf",
+        contentType: "application/pdf",
+        size: 9,
+        disposition: "attachment",
+      },
     ]);
     expect(new TextDecoder().decode(parsed.attachments[0]!.bytes)).toBe("%PDF-1.4\n");
   });
@@ -256,7 +265,9 @@ describe("@openrin/plugin-mailbox", () => {
     expect(listJson.items[0]?.totalCount).toBe(1);
 
     // 6. Message list + search + detail auto-mark-read
-    const msgsRes = await callApi(`/v1/admin/mailbox/mailboxes/${created.item.id}/messages?q=Cloudflare`);
+    const msgsRes = await callApi(
+      `/v1/admin/mailbox/mailboxes/${created.item.id}/messages?q=Cloudflare`,
+    );
     const msgsJson = (await msgsRes.json()) as {
       total: number;
       items: Array<{ id: number; isRead: boolean; subject: string }>;
@@ -330,7 +341,8 @@ describe("@openrin/plugin-mailbox", () => {
     await ensureMailboxTables(db);
 
     let dohRecords = ["mail.other.com"];
-    let cfRules: Array<{ enabled: boolean; actions: Array<{ type: string; value: string[] }> }> = [];
+    let cfRules: Array<{ enabled: boolean; actions: Array<{ type: string; value: string[] }> }> =
+      [];
     const mockFetch: typeof fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("cloudflare-dns.com")) {
@@ -363,7 +375,10 @@ describe("@openrin/plugin-mailbox", () => {
     app.route("/v1/admin/mailbox", createMailboxRoutes(() => db, { fetchFn: mockFetch }) as never);
 
     // 1. Legacy mailbox upgraded with empty icon/color
-    const listRes = await app.fetch(new Request("https://rin.example/v1/admin/mailbox/mailboxes"), {});
+    const listRes = await app.fetch(
+      new Request("https://rin.example/v1/admin/mailbox/mailboxes"),
+      {},
+    );
     const listJson = (await listRes.json()) as {
       items: Array<{ id: number; icon: string; color: string }>;
     };
@@ -390,7 +405,9 @@ describe("@openrin/plugin-mailbox", () => {
       {},
     );
     expect(customRes.status).toBe(201);
-    const customJson = (await customRes.json()) as { item: { id: number; icon: string; color: string } };
+    const customJson = (await customRes.json()) as {
+      item: { id: number; icon: string; color: string };
+    };
     expect(customJson.item.icon).toBe("star");
     expect(customJson.item.color).toBe("amber");
 
@@ -477,7 +494,7 @@ describe("@openrin/plugin-mailbox", () => {
       '<p>See inline: <img src="cid:logo-1" /></p>',
       "--mix",
       'Content-Type: image/png; name="logo.png"',
-      "Content-Disposition: inline; filename=\"logo.png\"",
+      'Content-Disposition: inline; filename="logo.png"',
       "Content-ID: <logo-1>",
       "Content-Transfer-Encoding: base64",
       "",
@@ -538,7 +555,9 @@ describe("@openrin/plugin-mailbox", () => {
     expect(pdfAtt!.downloadable).toBe(true);
 
     // Inline image endpoint
-    const inlineRes = await callApi(`/v1/admin/mailbox/messages/${msgId}/attachments/${imgAtt!.id}?inline=1`);
+    const inlineRes = await callApi(
+      `/v1/admin/mailbox/messages/${msgId}/attachments/${imgAtt!.id}?inline=1`,
+    );
     expect(inlineRes.status).toBe(200);
     expect(inlineRes.headers.get("Content-Type")).toBe("image/png");
     expect(inlineRes.headers.get("Content-Disposition")?.startsWith("inline;")).toBe(true);
@@ -547,9 +566,13 @@ describe("@openrin/plugin-mailbox", () => {
     expect(new Uint8Array(await inlineRes.arrayBuffer())).toEqual(pngBytes);
 
     // Download PDF endpoint
-    const dlRes = await callApi(`/v1/admin/mailbox/messages/${msgId}/attachments/${pdfAtt!.id}?download=1`);
+    const dlRes = await callApi(
+      `/v1/admin/mailbox/messages/${msgId}/attachments/${pdfAtt!.id}?download=1`,
+    );
     expect(dlRes.status).toBe(200);
-    expect(dlRes.headers.get("Content-Disposition")).toContain("filename*=UTF-8''%E6%B5%8B%E8%AF%95.pdf");
+    expect(dlRes.headers.get("Content-Disposition")).toContain(
+      "filename*=UTF-8''%E6%B5%8B%E8%AF%95.pdf",
+    );
     expect(await dlRes.text()).toBe("%PDF-1.4\n");
   });
 

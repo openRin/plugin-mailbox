@@ -6,10 +6,10 @@ import { MAILBOX_ZH_TW } from "./locales/zh-tw.ts";
 export type MailboxShortKey = keyof typeof MAILBOX_EN;
 export type MailboxKey = MailboxShortKey | `plugin.mailbox.${MailboxShortKey}`;
 
-type ExactKeyParity<
-  Ref extends Record<string, string>,
-  Target extends Record<string, string>,
-> = [Exclude<keyof Ref, keyof Target>, Exclude<keyof Target, keyof Ref>] extends [never, never]
+type ExactKeyParity<Ref extends Record<string, string>, Target extends Record<string, string>> = [
+  Exclude<keyof Ref, keyof Target>,
+  Exclude<keyof Target, keyof Ref>,
+] extends [never, never]
   ? true
   : {
       readonly missing: Exclude<keyof Ref, keyof Target>;

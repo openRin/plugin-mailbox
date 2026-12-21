@@ -1,13 +1,7 @@
 import { defineAdminPlugin } from "@openrin/plugin-kernel/admin";
 import { Mail } from "lucide-vue-next";
-import {
-  loadMailboxDict,
-  MAILBOX_NAV_LABELS,
-} from "./admin/locale-loader.ts";
-import {
-  registerMailboxDict,
-  setMailboxLocaleSource,
-} from "./admin/use-mailbox-i18n.ts";
+import { loadMailboxDict, MAILBOX_NAV_LABELS } from "./admin/locale-loader.ts";
+import { registerMailboxDict, setMailboxLocaleSource } from "./admin/use-mailbox-i18n.ts";
 
 type AdminLocaleLoader = (
   locale: string,
@@ -56,7 +50,13 @@ export const mailboxAdminPlugin = defineAdminPlugin({
         path: "/mailbox",
         name: "mailbox",
         component: () => import("./admin/MailboxPage.vue"),
-        meta: { titleKey: "plugin.mailbox.nav", adminOnly: true, wide: true, flush: true, skeleton: "list" },
+        meta: {
+          titleKey: "plugin.mailbox.nav",
+          adminOnly: true,
+          wide: true,
+          flush: true,
+          skeleton: "list",
+        },
       }),
     );
     ctx.onDispose(

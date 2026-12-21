@@ -128,10 +128,13 @@ export const mailboxApi = {
     contentType: string,
   ): Promise<string | null> => {
     try {
-      const res = await fetch(`${BASE}/messages/${messageId}/attachments/${attachmentId}?inline=1`, {
-        credentials: "include",
-        cache: "force-cache",
-      });
+      const res = await fetch(
+        `${BASE}/messages/${messageId}/attachments/${attachmentId}?inline=1`,
+        {
+          credentials: "include",
+          cache: "force-cache",
+        },
+      );
       if (!res.ok) return null;
       const bytes = new Uint8Array(await res.arrayBuffer());
       const chunkSize = 8192;
