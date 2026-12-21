@@ -34,7 +34,38 @@ function normalizeMxData(raw: string): string {
 }
 
 async function cancelResponseBody(res: Response): Promise<void> {
-  await res.body?.cancel().catch(() => {});
+  await res.body?.cancel().catch(() => {
+    // Best-effort stream cleanup after rejecting or completing the response.
+  });
+}
+
+const MAX_ROUTING_JSON_BYTES = 256 * 1024;
+
+async function readBoundedJson<T>(res: Response): Promise<T> {
+  const reader = res.body?.getReader();
+  if (!reader) return (await res.json()) as T;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > MAX_ROUTING_JSON_BYTES) {
+      await reader.cancel().catch(() => {
+        // Best-effort cancellation when response exceeds byte cap.
+      });
+      throw new Error(`Routing API response exceeded ${MAX_ROUTING_JSON_BYTES} bytes`);
+    }
+    chunks.push(value);
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(merged)) as T;
 }
 
 async function checkDomainMx(
@@ -46,16 +77,21 @@ async function checkDomainMx(
       `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=MX`,
       {
         headers: { Accept: "application/dns-json" },
+        redirect: "manual",
         signal: AbortSignal.timeout(3000),
       },
     );
+    if (res.status >= 300 && res.status < 400) {
+      await cancelResponseBody(res);
+      return { mxStatus: "error", mxRecords: [], error: `DoH unexpected redirect (${res.status})` };
+    }
     if (!res.ok) {
       await cancelResponseBody(res);
       return { mxStatus: "error", mxRecords: [], error: `DoH HTTP ${res.status}` };
     }
-    const json = (await res.json()) as {
+    const json = await readBoundedJson<{
       Answer?: Array<{ type?: number; data?: string }>;
-    };
+    }>(res);
     const mxRecords = (json.Answer ?? [])
       .filter((a) => a.type === 15 && typeof a.data === "string")
       .map((a) => normalizeMxData(a.data!))
@@ -90,13 +126,14 @@ async function checkCloudflareApiRouting(
     const envZoneId = typeof env.CF_ZONE_ID === "string" ? env.CF_ZONE_ID.trim() : "";
     const zonesRes = await fetchFn(
       `https://api.cloudflare.com/client/v4/zones?name=${encodeURIComponent(domain)}`,
-      { headers, signal: AbortSignal.timeout(3000) },
+      { headers, redirect: "manual", signal: AbortSignal.timeout(3000) },
     );
-    if (zonesRes.ok) {
+    if (zonesRes.status >= 300 && zonesRes.status < 400) {
+      await cancelResponseBody(zonesRes);
+    } else if (zonesRes.ok) {
       zonesLookupMatched = true;
-      const zonesJson = (await zonesRes.json()) as CfApiEnvelope<
-        Array<{ id?: string; name?: string }>
-      >;
+      const zonesJson =
+        await readBoundedJson<CfApiEnvelope<Array<{ id?: string; name?: string }>>>(zonesRes);
       const firstZone = zonesJson.result?.[0];
       if (
         firstZone?.id &&
@@ -116,25 +153,29 @@ async function checkCloudflareApiRouting(
     const [settingsRes, rulesRes] = await Promise.all([
       fetchFn(`https://api.cloudflare.com/client/v4/zones/${encodedZoneId}/email/routing`, {
         headers,
+        redirect: "manual",
         signal: AbortSignal.timeout(3000),
       }),
       fetchFn(`https://api.cloudflare.com/client/v4/zones/${encodedZoneId}/email/routing/rules`, {
         headers,
+        redirect: "manual",
         signal: AbortSignal.timeout(3000),
       }),
     ]);
 
-    if (!settingsRes.ok && !rulesRes.ok) {
+    const settingsOk = settingsRes.ok && !(settingsRes.status >= 300 && settingsRes.status < 400);
+    const rulesOk = rulesRes.ok && !(rulesRes.status >= 300 && rulesRes.status < 400);
+    if (!settingsOk && !rulesOk) {
       await Promise.all([cancelResponseBody(settingsRes), cancelResponseBody(rulesRes)]);
       return { checked: false };
     }
 
     const [settingsJson, rulesJson] = await Promise.all([
-      settingsRes.ok
-        ? (settingsRes.json() as Promise<CfApiEnvelope<{ enabled?: boolean }>>)
+      settingsOk
+        ? readBoundedJson<CfApiEnvelope<{ enabled?: boolean }>>(settingsRes)
         : cancelResponseBody(settingsRes).then(() => null),
-      rulesRes.ok
-        ? (rulesRes.json() as Promise<CfApiEnvelope<CfEmailRule[]>>)
+      rulesOk
+        ? readBoundedJson<CfApiEnvelope<CfEmailRule[]>>(rulesRes)
         : cancelResponseBody(rulesRes).then(() => null),
     ]);
 

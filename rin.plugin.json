@@ -21,6 +21,7 @@
     }
   },
   "defaultEnabled": true,
+  "affectsPublicSite": false,
   "server": "./src/server.ts",
   "admin": "./src/admin.ts",
   "migrations": "./src/migrations.ts",
