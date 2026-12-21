@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RinBadge, RinButton, RinColumn, RinRow, RinSegmented } from "@openrin/ui";
+import { RinButton, RinColumn, RinRow, RinSegmented } from "@openrin/ui";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -225,12 +225,9 @@ const formattedHeaders = computed(() =>
             </RinColumn>
           </RinRow>
 
-          <RinRow :gap="2" align="center">
-            <span class="rin-text" data-size="xs" data-tone="muted">
-              {{ formatFullDateTime(props.message.receivedAt, locale) }}
-            </span>
-            <RinBadge tone="muted">{{ formatBytes(props.message.rawSize) }}</RinBadge>
-          </RinRow>
+          <span class="rin-text" data-size="xs" data-tone="muted">
+            {{ formatFullDateTime(props.message.receivedAt, locale) }} · {{ formatBytes(props.message.rawSize) }}
+          </span>
         </RinRow>
 
         <RinRow
