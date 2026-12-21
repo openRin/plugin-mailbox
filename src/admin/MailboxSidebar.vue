@@ -74,7 +74,14 @@ function getMailboxMenuItems(mb: MailboxSummaryDTO): RinDropdownMenuItem[] {
         <span class="rin-text" data-size="xs" data-weight="semibold" data-tone="muted">
           {{ t("mailboxesHeading") }}
         </span>
-        <RinBadge tone="muted">{{ props.mailboxes.length }}</RinBadge>
+        <span
+          v-if="props.mailboxes.length > 0"
+          class="rin-text mailbox-sidebar-count"
+          data-size="xs"
+          data-tone="muted"
+        >
+          {{ props.mailboxes.length }}
+        </span>
       </RinRow>
       <RinRow :gap="1" align="center">
         <RinButton
@@ -135,7 +142,7 @@ function getMailboxMenuItems(mb: MailboxSummaryDTO): RinDropdownMenuItem[] {
           </div>
 
           <RinBadge v-if="!mb.enabled" tone="warning">{{ t("paused") }}</RinBadge>
-          <RinBadge v-else-if="mb.unreadCount > 0" tone="accent">{{ mb.unreadCount }}</RinBadge>
+          <RinBadge v-else-if="mb.unreadCount > 0" tone="accent">{{ mb.unreadCount > 99 ? "99+" : mb.unreadCount }}</RinBadge>
         </button>
 
         <div class="mailbox-account-more">
