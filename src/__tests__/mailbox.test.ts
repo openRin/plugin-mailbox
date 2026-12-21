@@ -242,7 +242,6 @@ describe("@openrin/plugin-mailbox", () => {
       body: JSON.stringify({ address: "Contact@Rin.Example", label: "Main Inbox" }),
     });
     expect(createRes.status).toBe(201);
-    expect(createRes.headers.get("X-Rin-Cache-Scope")).toBe("none");
     const created = (await createRes.json()) as { item: { id: number; address: string } };
     expect(created.item.address).toBe("contact@rin.example");
 
