@@ -142,7 +142,10 @@ export const mailboxApi = {
       for (let i = 0; i < bytes.length; i += chunkSize) {
         bin += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunkSize, bytes.length)));
       }
-      return `data:${contentType};base64,${btoa(bin)}`;
+      const safeMime = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(contentType.trim())
+        ? contentType.trim().toLowerCase()
+        : "application/octet-stream";
+      return `data:${safeMime};base64,${btoa(bin)}`;
     } catch {
       return null;
     }

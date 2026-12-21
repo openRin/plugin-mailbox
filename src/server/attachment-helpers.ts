@@ -54,7 +54,6 @@ const SAFE_INLINE_TYPES = new Set([
   "image/bmp",
   "image/x-icon",
   "image/vnd.microsoft.icon",
-  "image/svg+xml",
   "application/pdf",
 ]);
 

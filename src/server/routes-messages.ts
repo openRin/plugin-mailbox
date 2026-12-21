@@ -1,6 +1,7 @@
 import { type RinD1Database, v } from "@openrin/contracts";
 import type { Router } from "@openrin/contracts/router";
 import type { QueueService } from "@openrin/plugin-kernel/server";
+import { CACHE_SCOPE_HEADER } from "@openrin/server/cache-scope";
 import {
   type AttachmentMetaRow,
   buildContentDisposition,
@@ -164,7 +165,7 @@ export function registerMessageRoutes(
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": "private, max-age=300",
-        "X-Rin-Cache-Scope": "none",
+        [CACHE_SCOPE_HEADER]: "none",
       },
     });
   });

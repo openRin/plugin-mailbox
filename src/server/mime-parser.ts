@@ -135,7 +135,10 @@ function walkMimeEntity(rawEntity: string, acc: MimePartAccumulator, depth = 0):
   const { rawHeaders, body } = splitHeaderAndBody(rawEntity);
   const headers = parseHeadersBlock(rawHeaders);
   const contentTypeRaw = headers.get("content-type") ?? "text/plain; charset=utf-8";
-  const mimeType = (contentTypeRaw.split(";")[0] ?? "text/plain").trim().toLowerCase();
+  const rawMimeType = (contentTypeRaw.split(";")[0] ?? "text/plain").trim().toLowerCase();
+  const mimeType = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(rawMimeType)
+    ? rawMimeType
+    : "application/octet-stream";
   const dispositionRaw = headers.get("content-disposition") ?? "";
   const disposition = (dispositionRaw.split(";")[0] ?? "").trim().toLowerCase();
   const transferEncoding = headers.get("content-transfer-encoding") ?? "";

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { RinD1Database } from "@openrin/contracts";
 import type { InboundEmailMessage } from "@openrin/plugin-kernel/server";
 import { ensureMailboxTables } from "../migrations.ts";
+import { isSafeInlineContentType } from "../server/attachment-helpers.ts";
 import { buildEmailSnippet, MAX_MIME_PARTS, parseInboundEmail } from "../server/mime-parser.ts";
 import { checkEmailRoutingStatus } from "../server/routing-check.ts";
 
@@ -381,5 +382,53 @@ describe("routing-check hardening", () => {
     );
     expect(mismatchStatus.cfApiChecked).toBe(false);
     expect(routingUrls).toHaveLength(0);
+  });
+
+  test("rejects 3xx redirects with redirect: 'manual' in routing checks", async () => {
+    const sqlite = new Database(":memory:");
+    const db = createTestD1(sqlite);
+    await ensureMailboxTables(db);
+    const redirects: Array<{ url: string; redirect?: RequestRedirect }> = [];
+    const tracked: Array<() => boolean> = [];
+
+    const mockFetch: typeof fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      redirects.push({ url: String(input), redirect: init?.redirect });
+      const t = createTrackedResponse("", {
+        status: 302,
+        headers: { Location: "https://internal.invalid/secret" },
+      });
+      tracked.push(t.wasCancelled);
+      return t.response;
+    }) as typeof fetch;
+
+    const status = await checkEmailRoutingStatus(
+      db,
+      { CF_API_TOKEN: "tok" },
+      ["rin.example"],
+      { total: 1, enabled: 1 },
+      mockFetch,
+    );
+    expect(status.cfApiChecked).toBe(false);
+    expect(redirects.length).toBeGreaterThan(0);
+    for (const r of redirects) expect(r.redirect).toBe("manual");
+    for (const wasCancelled of tracked) expect(wasCancelled()).toBe(true);
+  });
+
+  test("disallows SVG inline preview and normalizes malformed MIME types", async () => {
+    expect(isSafeInlineContentType("image/svg+xml")).toBe(false);
+    expect(isSafeInlineContentType("image/png")).toBe(true);
+
+    const rawMalformed = [
+      'Content-Type: multipart/mixed; boundary="m"',
+      "",
+      "--m",
+      "Content-Type: bad mime/type!!; charset=utf-8",
+      'Content-Disposition: attachment; filename="bad.bin"',
+      "",
+      "payload",
+      "--m--",
+    ].join("\r\n");
+    const parsed = await parseInboundEmail(makeRawEmailMessage(rawMalformed));
+    expect(parsed.attachments[0]?.contentType).toBe("application/octet-stream");
   });
 });

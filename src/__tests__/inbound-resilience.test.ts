@@ -422,6 +422,9 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
       async enqueue() {
         return "queue";
       },
+      async enqueueBatch() {
+        return "queue";
+      },
     };
     const services = new Map<string, unknown>([
       ["db", { raw: seedDb.db, kv: () => {}, tableName: (_p: string, n: string) => n }],

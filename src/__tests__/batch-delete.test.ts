@@ -124,6 +124,9 @@ function setupHarness(options: { withQueueService?: boolean } = {}) {
       enqueuedTasks.push(task);
       return "queue";
     },
+    async enqueueBatch() {
+      return "queue";
+    },
   };
 
   const services = new Map<string, unknown>([
