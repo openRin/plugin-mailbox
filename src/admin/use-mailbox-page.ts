@@ -1,12 +1,12 @@
 import { confirmDialog, toast } from "@openrin/ui";
 import { computed, onMounted, ref, watch } from "vue";
-import { mailboxApi } from "./api.ts";
 import type {
   MailboxMessageDetailDTO,
   MailboxMessageListItemDTO,
   MailboxRoutingStatusDTO,
   MailboxSummaryDTO,
 } from "../server/types.ts";
+import { mailboxApi } from "./api.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 import { useMessageSelection } from "./use-message-selection.ts";
 

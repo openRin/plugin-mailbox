@@ -99,7 +99,12 @@ export function registerMailboxManagementRoutes(
     const parsed = v.safeParse(CreateMailboxSchema, body);
     if (!parsed.success) {
       return c.json(
-        { error: { code: "VALIDATION_ERROR", message: parsed.issues[0]?.message ?? "Invalid input" } },
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: parsed.issues[0]?.message ?? "Invalid input",
+          },
+        },
         400,
       );
     }
@@ -129,7 +134,10 @@ export function registerMailboxManagementRoutes(
         .first<MailboxRow>(),
     );
     if (!inserted) {
-      return c.json({ error: { code: "CONFLICT", message: "Mailbox address already exists" } }, 409);
+      return c.json(
+        { error: { code: "CONFLICT", message: "Mailbox address already exists" } },
+        409,
+      );
     }
     return c.json({ item: toMailboxDto(inserted) }, 201);
   });
@@ -141,7 +149,12 @@ export function registerMailboxManagementRoutes(
     const parsed = v.safeParse(UpdateMailboxSchema, body);
     if (!parsed.success) {
       return c.json(
-        { error: { code: "VALIDATION_ERROR", message: parsed.issues[0]?.message ?? "Invalid input" } },
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: parsed.issues[0]?.message ?? "Invalid input",
+          },
+        },
         400,
       );
     }

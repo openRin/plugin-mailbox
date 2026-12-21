@@ -6,7 +6,10 @@ import { ensureMailboxTables } from "../migrations.ts";
 import { buildEmailSnippet, MAX_MIME_PARTS, parseInboundEmail } from "../server/mime-parser.ts";
 import { checkEmailRoutingStatus } from "../server/routing-check.ts";
 
-function makeRawEmailMessage(raw: string, headers: Record<string, string> = {}): InboundEmailMessage {
+function makeRawEmailMessage(
+  raw: string,
+  headers: Record<string, string> = {},
+): InboundEmailMessage {
   const bytes = new TextEncoder().encode(raw);
   return {
     from: "sender@example.com",
@@ -34,7 +37,10 @@ function createTestD1(sqlite: Database): RinD1Database {
               return (sqlite.prepare(sql).get(...(args as never[])) as T | undefined) ?? null;
             },
             async all<T = Record<string, unknown>>() {
-              return { results: sqlite.prepare(sql).all(...(args as never[])) as T[], success: true };
+              return {
+                results: sqlite.prepare(sql).all(...(args as never[])) as T[],
+                success: true,
+              };
             },
             async run() {
               sqlite.prepare(sql).run(...(args as never[]));
@@ -134,7 +140,7 @@ describe("MIME parser security hardening", () => {
       '<p>Bad chars: <img src="cid:bad/path?x=1"></p>',
       '<p>Bad tag: <a href="cid:logo-1">link</a></p>',
       '<p>Bad img js: <img src="javascript:alert(2)"></p>',
-      '<script>var x = \'<img src="cid:in-script">\';</script>',
+      "<script>var x = '<img src=\"cid:in-script\">';</script>",
     ].join("\n");
 
     const parsed = await parseInboundEmail(
@@ -245,7 +251,9 @@ describe("routing-check hardening", () => {
     );
 
     const encoded = encodeURIComponent(weirdZoneId);
-    expect(seenUrls).toContain(`https://api.cloudflare.com/client/v4/zones/${encoded}/email/routing`);
+    expect(seenUrls).toContain(
+      `https://api.cloudflare.com/client/v4/zones/${encoded}/email/routing`,
+    );
     expect(seenUrls).toContain(
       `https://api.cloudflare.com/client/v4/zones/${encoded}/email/routing/rules`,
     );
@@ -304,7 +312,9 @@ describe("routing-check hardening", () => {
         return new Response("unauthorized", { status: 401 });
       }
       routingUrls.push(url);
-      return new Response(JSON.stringify({ success: true, result: { enabled: true } }), { status: 200 });
+      return new Response(JSON.stringify({ success: true, result: { enabled: true } }), {
+        status: 200,
+      });
     }) as typeof fetch;
 
     const multiStatus = await checkEmailRoutingStatus(

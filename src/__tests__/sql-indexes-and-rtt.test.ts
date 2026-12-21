@@ -72,9 +72,9 @@ function createRpcTracker(sqlite: Database) {
 }
 
 function queryPlanDetails(sqlite: Database, sql: string, params: unknown[] = []): string[] {
-  const rows = sqlite
-    .prepare(`EXPLAIN QUERY PLAN ${sql}`)
-    .all(...(params as never[])) as Array<{ detail: string }>;
+  const rows = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(params as never[])) as Array<{
+    detail: string;
+  }>;
   return rows.map((r) => r.detail);
 }
 
@@ -300,7 +300,9 @@ describe("@openrin/plugin-mailbox SQL indexes & RTT optimizations", () => {
        FROM plugin_mailbox_messages WHERE mailbox_id = ?`,
       [1, 1],
     ).join(" | ");
-    expect(fallbackPlan).toContain("COVERING INDEX plugin_mailbox_messages_mailbox_received_read_idx");
+    expect(fallbackPlan).toContain(
+      "COVERING INDEX plugin_mailbox_messages_mailbox_received_read_idx",
+    );
     expect(fallbackPlan).not.toContain("TEMP B-TREE");
   });
 
@@ -403,9 +405,12 @@ describe("@openrin/plugin-mailbox SQL indexes & RTT optimizations", () => {
     // GET /routing-status with populated meta: 1 db.batch([mailboxes, meta]) RTT, 0 fallback query
     const origFetch = globalThis.fetch;
     globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ Answer: [{ type: 15, data: "10 route1.mx.cloudflare.net." }] }), {
-        status: 200,
-      })) as unknown as typeof fetch;
+      new Response(
+        JSON.stringify({ Answer: [{ type: 15, data: "10 route1.mx.cloudflare.net." }] }),
+        {
+          status: 200,
+        },
+      )) as unknown as typeof fetch;
     try {
       t = harness.swapFreshProxy();
       const routingRes = await harness.call("/v1/admin/mailbox/routing-status");
@@ -471,7 +476,9 @@ describe("@openrin/plugin-mailbox SQL indexes & RTT optimizations", () => {
     const sqlite = new Database(":memory:");
     await ensureMailboxTables(createRpcTracker(sqlite).db);
     sqlite
-      .prepare("INSERT INTO plugin_mailbox_mailboxes (address, label, enabled) VALUES ('a@x.com', '', 1)")
+      .prepare(
+        "INSERT INTO plugin_mailbox_mailboxes (address, label, enabled) VALUES ('a@x.com', '', 1)",
+      )
       .run();
     sqlite
       .prepare(
@@ -497,7 +504,9 @@ describe("@openrin/plugin-mailbox SQL indexes & RTT optimizations", () => {
     sqlite.exec("PRAGMA foreign_keys = ON;");
     await ensureMailboxTables(createRpcTracker(sqlite).db);
     sqlite
-      .prepare("INSERT INTO plugin_mailbox_mailboxes (address, label, enabled) VALUES ('bulk@x.com', '', 1)")
+      .prepare(
+        "INSERT INTO plugin_mailbox_mailboxes (address, label, enabled) VALUES ('bulk@x.com', '', 1)",
+      )
       .run();
     const insertMsg = sqlite.prepare(
       "INSERT INTO plugin_mailbox_messages (mailbox_id, from_address, to_address, subject) VALUES (1, 's@x.com', 'bulk@x.com', ?)",

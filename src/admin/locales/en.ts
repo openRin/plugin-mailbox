@@ -6,8 +6,10 @@ export const MAILBOX_EN = {
   setupTitle: "Cloudflare Email Routing Setup & Diagnostics",
   setupStep1: "In Cloudflare Dashboard, open your domain -> Email -> Email Routing and enable it.",
   setupStep2: "In Routing Rules (or Catch-All), set the Worker action to:",
-  setupStep3: "Create matching mailbox addresses in the left panel (unlisted addresses are rejected).",
-  setupTip: "One-time domain setup: once enabled, inbound emails for any created mailbox are parsed and stored automatically.",
+  setupStep3:
+    "Create matching mailbox addresses in the left panel (unlisted addresses are rejected).",
+  setupTip:
+    "One-time domain setup: once enabled, inbound emails for any created mailbox are parsed and stored automatically.",
   close: "Got it",
   allMessages: "All",
   messageCount: "{{count}} messages",
@@ -39,7 +41,8 @@ export const MAILBOX_EN = {
   disableMailbox: "Pause receiving",
   deleteMailbox: "Delete mailbox",
   deleteMailboxTitle: "Delete this mailbox?",
-  deleteMailboxDesc: 'Deleting "{{address}}" also removes all messages inside it. This cannot be undone.',
+  deleteMailboxDesc:
+    'Deleting "{{address}}" also removes all messages inside it. This cannot be undone.',
   searchPlaceholder: "Search sender, subject, or snippet...",
   unreadOnly: "Unread only",
   markAllRead: "Mark all read",

@@ -7,7 +7,8 @@ export const MAILBOX_JA = {
   setupStep1: "Cloudflare ダッシュボードでドメイン -> Email -> Email Routing を有効にします。",
   setupStep2: "Routing Rules（または Catch-All）でアクションを次に設定します：",
   setupStep3: "左ペインで受信メールアドレスを作成します（未登録アドレスは自動拒否されます）。",
-  setupTip: "ドメイン設定は初回のみです。メールボックスを作成・有効化すると、受信メールが自動で解析・保存されます。",
+  setupTip:
+    "ドメイン設定は初回のみです。メールボックスを作成・有効化すると、受信メールが自動で解析・保存されます。",
   close: "閉じる",
   allMessages: "すべて",
   messageCount: "{{count}} 件",
@@ -39,7 +40,8 @@ export const MAILBOX_JA = {
   disableMailbox: "受信を停止",
   deleteMailbox: "削除",
   deleteMailboxTitle: "メールボックスを削除しますか？",
-  deleteMailboxDesc: "「{{address}}」と受信済みメールがすべて削除されます。この操作は取り消せません。",
+  deleteMailboxDesc:
+    "「{{address}}」と受信済みメールがすべて削除されます。この操作は取り消せません。",
   searchPlaceholder: "送信者・件名・本文で検索...",
   unreadOnly: "未読のみ",
   markAllRead: "すべて既読にする",

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { RinButton, RinCheckbox } from "@openrin/ui";
 import { Mail, MailOpen, Paperclip, Trash2 } from "lucide-vue-next";
-import { formatSmartDate } from "./format.ts";
 import type { MailboxMessageListItemDTO } from "../server/types.ts";
+import { formatSmartDate } from "./format.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

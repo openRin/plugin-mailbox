@@ -2,18 +2,14 @@
 import { RinButton, RinCheckbox, RinColumn, RinDialog, RinInput, RinRow, toast } from "@openrin/ui";
 import { Ban } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
-import { mailboxApi } from "./api.ts";
-import {
-  getMailboxInitial,
-  MAILBOX_COLOR_OPTIONS,
-  MAILBOX_LUCIDE_ICONS,
-} from "./mailbox-icons.ts";
 import {
   MAILBOX_ICON_IDS,
   type MailboxColorId,
   type MailboxIconId,
   type MailboxSummaryDTO,
 } from "../server/types.ts";
+import { mailboxApi } from "./api.ts";
+import { getMailboxInitial, MAILBOX_COLOR_OPTIONS, MAILBOX_LUCIDE_ICONS } from "./mailbox-icons.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const props = defineProps<{

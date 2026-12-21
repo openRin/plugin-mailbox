@@ -13,7 +13,10 @@ export function normalizeEmailAddress(raw: string): string {
 }
 
 export function decodeBytesWithCharset(bytes: Uint8Array, charset?: string): string {
-  const normalized = (charset ?? "utf-8").trim().replace(/^["']|["']$/g, "").toLowerCase();
+  const normalized = (charset ?? "utf-8")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .toLowerCase();
   try {
     return new TextDecoder(normalized || "utf-8").decode(bytes);
   } catch {
@@ -99,7 +102,8 @@ export function parseAddressList(raw: string): string[] {
     if (ch === '"') inQuotes = !inQuotes;
     if (ch === "," && !inQuotes) {
       const parsed = parseAddressHeader(cur);
-      if (parsed.address) items.push(parsed.name ? `${parsed.name} <${parsed.address}>` : parsed.address);
+      if (parsed.address)
+        items.push(parsed.name ? `${parsed.name} <${parsed.address}>` : parsed.address);
       cur = "";
       continue;
     }
@@ -107,7 +111,8 @@ export function parseAddressList(raw: string): string[] {
   }
   if (cur.trim()) {
     const parsed = parseAddressHeader(cur);
-    if (parsed.address) items.push(parsed.name ? `${parsed.name} <${parsed.address}>` : parsed.address);
+    if (parsed.address)
+      items.push(parsed.name ? `${parsed.name} <${parsed.address}>` : parsed.address);
   }
   return items;
 }

@@ -83,10 +83,7 @@ export interface MailboxMessageDetailDTO extends MailboxMessageListItemDTO {
 }
 
 export type MailboxInboundStatus =
-  | "accepted"
-  | "rejected_unknown"
-  | "rejected_disabled"
-  | "rejected_invalid";
+  "accepted" | "rejected_unknown" | "rejected_disabled" | "rejected_invalid";
 
 export interface MailboxInboundTelemetryDTO {
   lastInboundAt: string | null;

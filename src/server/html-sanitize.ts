@@ -24,7 +24,10 @@ function skipRawTextBlock(html: string, tagName: "script" | "style", openEnd: nu
     const closeIdx = html.indexOf("<", searchPos);
     if (closeIdx === -1) return html.length;
     const afterName = closeIdx + closeToken.length;
-    if (matchesAsciiInsensitive(html, closeIdx, closeToken) && isTagBoundary(html.charCodeAt(afterName))) {
+    if (
+      matchesAsciiInsensitive(html, closeIdx, closeToken) &&
+      isTagBoundary(html.charCodeAt(afterName))
+    ) {
       const closeGt = html.indexOf(">", afterName);
       return closeGt === -1 ? html.length : closeGt + 1;
     }
@@ -48,7 +51,10 @@ function stripHtmlToText(html: string): string {
     if (gt === -1) break;
     if (matchesAsciiInsensitive(html, lt, "<script") && isTagBoundary(html.charCodeAt(lt + 7))) {
       i = skipRawTextBlock(html, "script", gt + 1);
-    } else if (matchesAsciiInsensitive(html, lt, "<style") && isTagBoundary(html.charCodeAt(lt + 6))) {
+    } else if (
+      matchesAsciiInsensitive(html, lt, "<style") &&
+      isTagBoundary(html.charCodeAt(lt + 6))
+    ) {
       i = skipRawTextBlock(html, "style", gt + 1);
     } else {
       i = gt + 1;

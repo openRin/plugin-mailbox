@@ -1,7 +1,7 @@
 import { confirmDialog, toast } from "@openrin/ui";
-import { onUnmounted, ref, type Ref } from "vue";
-import { mailboxApi } from "./api.ts";
+import { onUnmounted, type Ref, ref } from "vue";
 import type { MailboxMessageDetailDTO, MailboxMessageListItemDTO } from "../server/types.ts";
+import { mailboxApi } from "./api.ts";
 import { useMailboxI18n } from "./use-mailbox-i18n.ts";
 
 const CLIENT_BATCH_DELETE_CHUNK = 1000;

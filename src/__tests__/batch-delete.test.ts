@@ -26,7 +26,10 @@ function createStrictD1(sqlite: Database) {
               return (sqlite.prepare(sql).get(...(args as never[])) as T | undefined) ?? null;
             },
             async all<T = Record<string, unknown>>() {
-              return { results: sqlite.prepare(sql).all(...(args as never[])) as T[], success: true };
+              return {
+                results: sqlite.prepare(sql).all(...(args as never[])) as T[],
+                success: true,
+              };
             },
             async run() {
               sqlite.prepare(sql).run(...(args as never[]));
@@ -169,11 +172,8 @@ function setupHarness(options: { withQueueService?: boolean } = {}) {
     {},
   );
 
-  const callApi = (
-    path: string,
-    init: RequestInit = {},
-    env: Record<string, unknown> = {},
-  ) => app.fetch(new Request(`https://rin.example${path}`, init), env);
+  const callApi = (path: string, init: RequestInit = {}, env: Record<string, unknown> = {}) =>
+    app.fetch(new Request(`https://rin.example${path}`, init), env);
 
   return { sqlite, d1, callApi, queueHandlers, enqueuedTasks };
 }
@@ -473,7 +473,11 @@ describe("@openrin/plugin-mailbox batch-delete chunking & TASK_QUEUE offload", (
       seedMessages(sqlite, mbId, 170, 1, store);
       d1.resetStats();
 
-      const delRes = await callApi(`/v1/admin/mailbox/mailboxes/${mbId}`, { method: "DELETE" }, env);
+      const delRes = await callApi(
+        `/v1/admin/mailbox/mailboxes/${mbId}`,
+        { method: "DELETE" },
+        env,
+      );
       expect(delRes.status).toBe(200);
       expect(d1.getMaxBoundParams()).toBeLessThanOrEqual(80);
       expect(failedChunks).toHaveLength(1);

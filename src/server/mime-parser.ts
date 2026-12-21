@@ -106,8 +106,7 @@ function extractFilename(dispositionRaw: string, contentTypeRaw: string): string
     if (decoded) return decoded;
   }
   return decodeRfc2047(
-    extractHeaderParam(dispositionRaw, "filename") ||
-      extractHeaderParam(contentTypeRaw, "name"),
+    extractHeaderParam(dispositionRaw, "filename") || extractHeaderParam(contentTypeRaw, "name"),
   );
 }
 
@@ -130,11 +129,7 @@ function decodeBodyBytes(body: string, transferEncoding: string): Uint8Array {
   return new TextEncoder().encode(body);
 }
 
-function walkMimeEntity(
-  rawEntity: string,
-  acc: MimePartAccumulator,
-  depth = 0,
-): void {
+function walkMimeEntity(rawEntity: string, acc: MimePartAccumulator, depth = 0): void {
   if (depth > MAX_MULTIPART_DEPTH || acc.partCount >= MAX_MIME_PARTS) return;
   acc.partCount += 1;
   const { rawHeaders, body } = splitHeaderAndBody(rawEntity);
@@ -223,7 +218,12 @@ export async function parseInboundEmail(message: InboundEmailMessage): Promise<P
     headersObj[key] = decodeRfc2047(value);
   });
 
-  const acc: MimePartAccumulator = { textBodies: [], htmlBodies: [], attachments: [], partCount: 0 };
+  const acc: MimePartAccumulator = {
+    textBodies: [],
+    htmlBodies: [],
+    attachments: [],
+    partCount: 0,
+  };
   if (message.rawSize <= MAX_PARSE_BYTES) {
     const buf = await new Response(message.raw).arrayBuffer();
     const rawText = new TextDecoder("latin1").decode(buf);
