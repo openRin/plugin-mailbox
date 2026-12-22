@@ -20,7 +20,7 @@ export const mailboxServerPlugin = defineServerPlugin({
   name: "Mailbox",
   version: "1.0.0",
   defaultEnabled: true,
-  inject: { required: ["db", "router", "email"], optional: ["queue"] },
+  inject: { required: ["db", "router", "email"], optional: ["queue", "cache"] },
   migrations: MAILBOX_MIGRATIONS,
   ownedTables: [
     "plugin_mailbox_mailboxes",
@@ -68,6 +68,27 @@ export const mailboxServerPlugin = defineServerPlugin({
         createMailboxRoutes(() => dbService.raw, { getQueue: () => queueService }) as never,
       ),
     );
+
+    if (typeof ctx.inject === "function") {
+      ctx.inject(["cache"], (cacheCtx) => {
+        const cache = cacheCtx.require("cache") as unknown as {
+          registerTableProvenance?: (rule: {
+            tablePrefix?: string;
+            ignore?: boolean;
+            privateFallback?: boolean;
+          }) => () => void;
+        };
+        if (cache.registerTableProvenance) {
+          cacheCtx.onDispose(
+            cache.registerTableProvenance({
+              tablePrefix: "plugin_mailbox_",
+              ignore: true,
+              privateFallback: true,
+            }),
+          );
+        }
+      });
+    }
 
     ctx.onDispose(
       email.register("mailbox:receive", async ({ db, env, message }) => {
