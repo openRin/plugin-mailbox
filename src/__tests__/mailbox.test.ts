@@ -638,4 +638,57 @@ describe("@openrin/plugin-mailbox", () => {
     expect(remaining).toHaveLength(1);
     expect(remaining[0]!.id).toBe(msgs[2]!.id);
   });
+
+  test("registers plugin_mailbox_* ignore provenance rule via optional cache service and disposes cleanly", () => {
+    const registered: Array<{
+      tablePrefix?: string;
+      ignore?: boolean;
+      privateFallback?: boolean;
+    }> = [];
+    let disposed = 0;
+    const childDisposers: Array<() => void> = [];
+    const parentDisposers: Array<() => void> = [];
+    const services: Record<string, unknown> = {
+      db: { raw: {} },
+      router: { route: () => () => {} },
+      email: { register: () => () => {} },
+      cache: {
+        registerTableProvenance: (rule: {
+          tablePrefix?: string;
+          ignore?: boolean;
+          privateFallback?: boolean;
+        }) => {
+          registered.push(rule);
+          return () => {
+            disposed += 1;
+          };
+        },
+      },
+    };
+    const fakeCtx = {
+      require: (name: string) => services[name],
+      service: (name: string) => services[name],
+      onDispose: (fn: () => void) => {
+        parentDisposers.push(fn);
+      },
+      inject: (deps: string[], fn: (childCtx: unknown) => void) => {
+        if (deps.every((d) => d in services)) {
+          fn({
+            require: (name: string) => services[name],
+            onDispose: (d: () => void) => {
+              childDisposers.push(d);
+            },
+          });
+        }
+      },
+    };
+
+    mailboxServerPlugin.apply(fakeCtx as never, {} as never);
+    expect(registered).toEqual([
+      { tablePrefix: "plugin_mailbox_", ignore: true, privateFallback: true },
+    ]);
+    expect(disposed).toBe(0);
+    for (const d of childDisposers) d();
+    expect(disposed).toBe(1);
+  });
 });
