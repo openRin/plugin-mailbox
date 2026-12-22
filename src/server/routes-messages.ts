@@ -110,36 +110,62 @@ export function registerMessageRoutes(
     return c.json({ ok: true });
   });
 
+  const D1_WRITE_DEGRADED_RE =
+    /\bD1_ERROR\b.*(?:daily row (?:write|read) limit|exceeded.*(?:quota|limit)|storage limit|free tier)|attempt to write a readonly database|SQLITE_READONLY|database is read-only/i;
+
+  function isD1WriteDegradedError(err: unknown): boolean {
+    const msg = err instanceof Error ? err.message : String(err ?? "");
+    return D1_WRITE_DEGRADED_RE.test(msg);
+  }
+
   app.get("/messages/:id", async (c) => {
     const id = parseId(c.req.param("id"));
     if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid message id" } }, 400);
     const db = getDb();
     const shouldMarkRead = c.req.query("markRead") !== "0";
-    const stmts = [
+    const readStmts = [
       db.prepare("SELECT * FROM plugin_mailbox_messages WHERE id = ? LIMIT 1").bind(id),
       prepareReadMessageAttachmentsMeta(db, id),
-      ...(shouldMarkRead
-        ? [
-            db
-              .prepare(
-                "UPDATE plugin_mailbox_messages SET is_read = 1 WHERE id = ? AND is_read = 0",
-              )
-              .bind(id),
-          ]
-        : []),
     ];
-    const [msgRes, attRes] = await withMailboxSchema(db, () => db.batch<unknown>(stmts));
+    const stmts = shouldMarkRead
+      ? [
+          ...readStmts,
+          db
+            .prepare("UPDATE plugin_mailbox_messages SET is_read = 1 WHERE id = ? AND is_read = 0")
+            .bind(id),
+        ]
+      : readStmts;
+    let msgRes: { results?: unknown[] } | undefined;
+    let attRes: { results?: unknown[] } | undefined;
+    let readMarkSkipped = false;
+    try {
+      [msgRes, attRes] = await withMailboxSchema(db, () => db.batch<unknown>(stmts));
+    } catch (err) {
+      if (!shouldMarkRead || !isD1WriteDegradedError(err)) {
+        throw err;
+      }
+      console.warn(
+        "[mailbox] D1 write unavailable; serving message read-only without marking read:",
+        err,
+      );
+      [msgRes, attRes] = await withMailboxSchema(db, () => db.batch<unknown>(readStmts));
+      readMarkSkipped = true;
+      c.header("X-Rin-Degraded", "d1-write-quota");
+    }
     const row = (msgRes?.results?.[0] ?? null) as MessageRow | null;
     if (!row) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
 
-    if (shouldMarkRead && row.is_read === 0) {
+    if (shouldMarkRead && !readMarkSkipped && row.is_read === 0) {
       row.is_read = 1;
     }
     const attachments = mapMessageAttachmentRows(
       (attRes?.results ?? []) as AttachmentMetaRow[],
       row.attachments_json,
     );
-    return c.json({ item: toMessageDetailDto(row, attachments) });
+    return c.json({
+      item: toMessageDetailDto(row, attachments),
+      ...(readMarkSkipped ? { readMarkSkipped: true } : {}),
+    });
   });
 
   app.get("/messages/:id/attachments/:attId", async (c) => {

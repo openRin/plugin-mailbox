@@ -691,4 +691,96 @@ describe("@openrin/plugin-mailbox", () => {
     for (const d of childDisposers) d();
     expect(disposed).toBe(1);
   });
+
+  test("GET /messages/:id serves message read-only when D1 write quota prevents mark-read", async () => {
+    const sqlite = new Database(":memory:");
+    sqlite.exec("PRAGMA foreign_keys = ON;");
+    const db = createTestD1(sqlite);
+    const { ensureMailboxTables } = await import("../migrations.ts");
+    await ensureMailboxTables(db);
+    await db
+      .prepare(
+        "INSERT INTO plugin_mailbox_mailboxes (address, label, enabled, created_at, updated_at) VALUES ('ro@rin.example', 'RO', 1, '2026-12-22T00:00:00Z', '2026-12-22T00:00:00Z')",
+      )
+      .run();
+    const mbRow = await db
+      .prepare("SELECT id FROM plugin_mailbox_mailboxes WHERE address = 'ro@rin.example' LIMIT 1")
+      .first<{ id: number }>();
+    await db
+      .prepare(
+        "INSERT INTO plugin_mailbox_messages (mailbox_id, message_id, from_address, from_name, to_address, cc_json, reply_to, subject, snippet, text_body, html_body, headers_json, attachments_json, raw_size, is_read, received_at) VALUES (?, 'm1', 'a@example.com', 'Alice', 'ro@rin.example', '[]', '', 'Readonly check', 'Still readable!', 'Still readable!', '<p>Still readable!</p>', '{}', '[]', 100, 0, '2026-12-22T00:00:00Z')",
+      )
+      .bind(mbRow!.id)
+      .run();
+    const msgRow = await db
+      .prepare("SELECT id FROM plugin_mailbox_messages WHERE message_id = 'm1' LIMIT 1")
+      .first<{ id: number }>();
+    const msgId = msgRow!.id;
+
+    const readOnlyDb = {
+      prepare(sql: string) {
+        const inner = db.prepare(sql);
+        const isUpdate = /^\s*UPDATE\b/i.test(sql);
+        const wrap = (stmt: unknown): unknown => {
+          const s = stmt as {
+            bind: (...args: unknown[]) => unknown;
+            first: () => Promise<unknown>;
+            all: () => Promise<unknown>;
+            run: () => Promise<unknown>;
+          };
+          return {
+            _raw: s,
+            _isUpdate: isUpdate,
+            bind: (...args: unknown[]) => wrap(s.bind(...args)),
+            first: () => s.first(),
+            all: () => s.all(),
+            run: () => {
+              if (isUpdate) throw new Error("D1_ERROR: daily row write limit exceeded");
+              return s.run();
+            },
+          };
+        };
+        return wrap(inner);
+      },
+      async batch(stmts: Array<{ _raw: unknown; _isUpdate?: boolean }>) {
+        if (stmts.some((s) => s._isUpdate)) {
+          throw new Error("D1_ERROR: daily row write limit exceeded");
+        }
+        return db.batch(stmts.map((s) => s._raw) as never);
+      },
+    };
+
+    const { Router } = await import("@openrin/contracts");
+    const { createMailboxRoutes } = await import("../server/routes.ts");
+    const app = new Router();
+    app.use("*", async (c, next) => {
+      (c as unknown as { set: (k: string, v: unknown) => void }).set("user", {
+        id: 1,
+        role: "admin",
+      });
+      await next();
+    });
+    app.route("/v1/admin/mailbox", createMailboxRoutes(() => readOnlyDb as never) as never);
+
+    const origWarn = console.warn;
+    console.warn = () => {};
+    try {
+      const res = await app.fetch(
+        new Request(`https://rin.example/v1/admin/mailbox/messages/${msgId}`),
+        {},
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Rin-Degraded")).toBe("d1-write-quota");
+      const json = (await res.json()) as {
+        item: { subject: string; textBody: string; isRead: boolean };
+        readMarkSkipped?: boolean;
+      };
+      expect(json.item.subject).toBe("Readonly check");
+      expect(json.item.textBody).toContain("Still readable!");
+      expect(json.item.isRead).toBe(false);
+      expect(json.readMarkSkipped).toBe(true);
+    } finally {
+      console.warn = origWarn;
+    }
+  });
 });
