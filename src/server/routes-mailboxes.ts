@@ -8,6 +8,7 @@ import {
   parseId,
   toMailboxDto,
   withMailboxSchema,
+  withMissingSchemaFallback,
 } from "./routes-helpers.ts";
 import {
   buildInboundTelemetry,
@@ -40,20 +41,22 @@ export function registerMailboxManagementRoutes(
 ): void {
   app.get("/mailboxes", async (c) => {
     const db = getDb();
-    const [mbRes, metaRes] = await withMailboxSchema(db, () =>
-      db.batch<unknown>([
-        db.prepare(
-          `SELECT m.*,
-            COUNT(msg.id) AS total_count,
-            COALESCE(SUM(CASE WHEN msg.is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_count,
-            MAX(msg.received_at) AS last_received_at
-           FROM plugin_mailbox_mailboxes m
-           LEFT JOIN plugin_mailbox_messages msg ON msg.mailbox_id = m.id
-           GROUP BY m.id
-           ORDER BY m.created_at ASC, m.id ASC`,
-        ),
-        prepareInboundMetaQuery(db),
-      ]),
+    const [mbRes, metaRes] = await withMissingSchemaFallback(
+      () =>
+        db.batch<unknown>([
+          db.prepare(
+            `SELECT m.*,
+              COUNT(msg.id) AS total_count,
+              COALESCE(SUM(CASE WHEN msg.is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_count,
+              MAX(msg.received_at) AS last_received_at
+             FROM plugin_mailbox_mailboxes m
+             LEFT JOIN plugin_mailbox_messages msg ON msg.mailbox_id = m.id
+             GROUP BY m.id
+             ORDER BY m.created_at ASC, m.id ASC`,
+          ),
+          prepareInboundMetaQuery(db),
+        ]),
+      [{ results: [] }, { results: [] }],
     );
     const rows = (mbRes?.results ?? []) as MailboxRow[];
     const metaRows = (metaRes?.results ?? []) as InboundMetaRow[];
@@ -69,11 +72,13 @@ export function registerMailboxManagementRoutes(
   app.get("/routing-status", async (c) => {
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    const [mbRes, metaRes] = await withMailboxSchema(db, () =>
-      db.batch<unknown>([
-        db.prepare("SELECT id, address, enabled FROM plugin_mailbox_mailboxes ORDER BY id ASC"),
-        prepareInboundMetaQuery(db),
-      ]),
+    const [mbRes, metaRes] = await withMissingSchemaFallback(
+      () =>
+        db.batch<unknown>([
+          db.prepare("SELECT id, address, enabled FROM plugin_mailbox_mailboxes ORDER BY id ASC"),
+          prepareInboundMetaQuery(db),
+        ]),
+      [{ results: [] }, { results: [] }],
     );
     const rows = (mbRes?.results ?? []) as Array<{ id: number; address: string; enabled: number }>;
     const metaRows = (metaRes?.results ?? []) as InboundMetaRow[];

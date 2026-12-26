@@ -1,6 +1,6 @@
 import type { RinD1Database } from "@openrin/contracts";
 import { ensureMailboxTables } from "../migrations.ts";
-import { runWithSchemaBootstrap } from "./d1-retry.ts";
+import { isMissingSchemaError, runD1WithRetry, runWithSchemaBootstrap } from "./d1-retry.ts";
 import { normalizeEmailAddress, parseAddressHeader } from "./mime-decode.ts";
 import {
   MAILBOX_COLOR_IDS,
@@ -63,6 +63,15 @@ export function parseId(raw: string | undefined): number | null {
 
 export function withMailboxSchema<T>(db: RinD1Database, fn: () => Promise<T>): Promise<T> {
   return runWithSchemaBootstrap(db, fn, ensureMailboxTables);
+}
+
+export async function withMissingSchemaFallback<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await runD1WithRetry(fn);
+  } catch (err) {
+    if (isMissingSchemaError(err)) return fallback;
+    throw err;
+  }
 }
 
 export function getRequestUser(c: { get: (k: string) => unknown }): { role?: string } | null {
