@@ -5,7 +5,7 @@ import { registerMailboxDict, setMailboxLocaleSource } from "./admin/use-mailbox
 
 type AdminLocaleLoader = (
   locale: string,
-) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void;
+) => Promise<Record<string, unknown> | undefined> | Record<string, unknown> | undefined;
 
 interface AdminWithLocaleLoader {
   addLocaleLoader?: (loader: AdminLocaleLoader) => () => void;
@@ -27,7 +27,9 @@ export const mailboxAdminPlugin = defineAdminPlugin({
       disposed = true;
     });
 
-    const loadMailboxLocale = async (locale: string): Promise<Record<string, unknown> | void> => {
+    const loadMailboxLocale = async (
+      locale: string,
+    ): Promise<Record<string, unknown> | undefined> => {
       const dict = await loadMailboxDict(locale);
       if (disposed) return;
       registerMailboxDict(locale, dict);

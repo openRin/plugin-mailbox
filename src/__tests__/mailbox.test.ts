@@ -783,4 +783,184 @@ describe("@openrin/plugin-mailbox", () => {
       console.warn = origWarn;
     }
   });
+
+  test("all GET routes return empty/default/404 with 0 DDL/PRAGMA on cold read-only D1", async () => {
+    const sqlite = new Database(":memory:");
+    const recordedSql: string[] = [];
+    const coldReadOnlyDb = {
+      prepare(sql: string) {
+        const recordAndRejectIfWrite = () => {
+          recordedSql.push(sql);
+          if (/^\s*(?:CREATE|ALTER|DROP|PRAGMA|INSERT|UPDATE|DELETE)\b/i.test(sql)) {
+            throw new Error(`Unexpected write/DDL on cold read-only D1: ${sql}`);
+          }
+        };
+        const wrap = (args: unknown[] = []): unknown => ({
+          _sql: sql,
+          _args: args,
+          bind: (...nextArgs: unknown[]) => wrap(nextArgs),
+          async first() {
+            recordAndRejectIfWrite();
+            return (sqlite.prepare(sql).get(...(args as never[])) as unknown) ?? null;
+          },
+          async all() {
+            recordAndRejectIfWrite();
+            return { results: sqlite.prepare(sql).all(...(args as never[])), success: true };
+          },
+          async run() {
+            recordAndRejectIfWrite();
+            return { success: true };
+          },
+        });
+        return wrap();
+      },
+      async batch(stmts: Array<{ _sql: string; all: () => Promise<unknown> }>) {
+        const out = [];
+        for (const s of stmts) {
+          out.push(await s.all());
+        }
+        return out;
+      },
+    } as unknown as RinD1Database;
+
+    const fetchFn = (async () =>
+      new Response(JSON.stringify({ Answer: [] }), { status: 200 })) as unknown as typeof fetch;
+    const app = new Router<{ Variables: { user?: { role: string } | null } }>();
+    app.use("*", async (c, next) => {
+      c.set("user", { role: "admin" });
+      await next();
+    });
+    app.route("/v1/admin/mailbox", createMailboxRoutes(() => coldReadOnlyDb, { fetchFn }) as never);
+
+    const ddlSql = () =>
+      recordedSql.filter((sql) => /^\s*(?:CREATE|ALTER|DROP|PRAGMA)\b/i.test(sql));
+
+    // 1. GET /mailboxes
+    const mbRes = await app.fetch(
+      new Request("https://rin.example/v1/admin/mailbox/mailboxes"),
+      {},
+    );
+    expect(mbRes.status).toBe(200);
+    const mbJson = (await mbRes.json()) as {
+      items: unknown[];
+      telemetry: { hasReceivedAny: boolean; totalInboundCount: number };
+    };
+    expect(mbJson.items).toEqual([]);
+    expect(mbJson.telemetry.hasReceivedAny).toBe(false);
+    expect(mbJson.telemetry.totalInboundCount).toBe(0);
+
+    // 2. GET /routing-status (localhost -> no external DNS/API dependency)
+    const routingRes = await app.fetch(
+      new Request("http://localhost/v1/admin/mailbox/routing-status"),
+      {},
+    );
+    expect(routingRes.status).toBe(200);
+    const routingJson = (await routingRes.json()) as {
+      state: string;
+      domains: unknown[];
+      enabledMailboxCount: number;
+      totalMailboxCount: number;
+      telemetry: { hasReceivedAny: boolean; totalInboundCount: number };
+    };
+    expect(routingJson.state).toBe("unverified");
+    expect(routingJson.domains).toEqual([]);
+    expect(routingJson.enabledMailboxCount).toBe(0);
+    expect(routingJson.totalMailboxCount).toBe(0);
+    expect(routingJson.telemetry.hasReceivedAny).toBe(false);
+    expect(routingJson.telemetry.totalInboundCount).toBe(0);
+
+    // 3. GET /mailboxes/:id/messages
+    const msgsRes = await app.fetch(
+      new Request("https://rin.example/v1/admin/mailbox/mailboxes/1/messages"),
+      {},
+    );
+    expect(msgsRes.status).toBe(200);
+    const msgsJson = (await msgsRes.json()) as { items: unknown[]; total: number };
+    expect(msgsJson).toEqual({ items: [], total: 0 });
+
+    // 4. GET /messages/:id (default markRead and markRead=0)
+    const detailRes = await app.fetch(
+      new Request("https://rin.example/v1/admin/mailbox/messages/1"),
+      {},
+    );
+    expect(detailRes.status).toBe(404);
+    expect(detailRes.headers.get("X-Rin-Degraded")).toBeNull();
+
+    const peekRes = await app.fetch(
+      new Request("https://rin.example/v1/admin/mailbox/messages/1?markRead=0"),
+      {},
+    );
+    expect(peekRes.status).toBe(404);
+
+    // 5. GET /messages/:id/attachments/:attId
+    const attRes = await app.fetch(
+      new Request("https://rin.example/v1/admin/mailbox/messages/1/attachments/1"),
+      {},
+    );
+    expect(attRes.status).toBe(404);
+
+    expect(recordedSql.length).toBeGreaterThan(0);
+    expect(ddlSql()).toEqual([]);
+  });
+
+  test("GET /messages/:id returns 404 without X-Rin-Degraded when cold D1 rejects write before missing-schema error", async () => {
+    const sqlite = new Database(":memory:");
+    const recordedSql: string[] = [];
+    const coldBatchReadonlyDb = {
+      prepare(sql: string) {
+        const isUpdate = /^\s*UPDATE\b/i.test(sql);
+        const wrap = (args: unknown[] = []): unknown => ({
+          _sql: sql,
+          _isUpdate: isUpdate,
+          bind: (...nextArgs: unknown[]) => wrap(nextArgs),
+          async first() {
+            recordedSql.push(sql);
+            return (sqlite.prepare(sql).get(...(args as never[])) as unknown) ?? null;
+          },
+          async all() {
+            recordedSql.push(sql);
+            return { results: sqlite.prepare(sql).all(...(args as never[])), success: true };
+          },
+          async run() {
+            recordedSql.push(sql);
+            return { success: true };
+          },
+        });
+        return wrap();
+      },
+      async batch(
+        stmts: Array<{ _sql: string; _isUpdate?: boolean; all: () => Promise<unknown> }>,
+      ) {
+        if (stmts.some((s) => s._isUpdate)) {
+          throw new Error("SQLITE_READONLY: attempt to write a readonly database");
+        }
+        const out = [];
+        for (const s of stmts) out.push(await s.all());
+        return out;
+      },
+    } as unknown as RinD1Database;
+
+    const app = new Router<{ Variables: { user?: { role: string } | null } }>();
+    app.use("*", async (c, next) => {
+      c.set("user", { role: "admin" });
+      await next();
+    });
+    app.route("/v1/admin/mailbox", createMailboxRoutes(() => coldBatchReadonlyDb) as never);
+
+    const origWarn = console.warn;
+    console.warn = () => {};
+    try {
+      const res = await app.fetch(
+        new Request("https://rin.example/v1/admin/mailbox/messages/1"),
+        {},
+      );
+      expect(res.status).toBe(404);
+      expect(res.headers.get("X-Rin-Degraded")).toBeNull();
+      expect(recordedSql.filter((sql) => /^\s*(?:CREATE|ALTER|DROP|PRAGMA)\b/i.test(sql))).toEqual(
+        [],
+      );
+    } finally {
+      console.warn = origWarn;
+    }
+  });
 });

@@ -24,6 +24,7 @@ import {
   toMessageDetailDto,
   toMessageListDto,
   withMailboxSchema,
+  withMissingSchemaFallback,
 } from "./routes-helpers.ts";
 
 const UpdateMessageSchema = v.object({
@@ -68,22 +69,24 @@ export function registerMessageRoutes(
     }
     const whereSql = conditions.join(" AND ");
     const db = getDb();
-    const [countRes, listRes] = await withMailboxSchema(db, () =>
-      db.batch<unknown>([
-        db
-          .prepare(`SELECT COUNT(*) AS total FROM plugin_mailbox_messages WHERE ${whereSql}`)
-          .bind(...args),
-        db
-          .prepare(
-            `SELECT id, mailbox_id, from_address, from_name, to_address, subject, snippet,
-                    attachments_json, raw_size, is_read, received_at
-             FROM plugin_mailbox_messages
-             WHERE ${whereSql}
-             ORDER BY received_at DESC, id DESC
-             LIMIT ? OFFSET ?`,
-          )
-          .bind(...args, limit, offset),
-      ]),
+    const [countRes, listRes] = await withMissingSchemaFallback(
+      () =>
+        db.batch<unknown>([
+          db
+            .prepare(`SELECT COUNT(*) AS total FROM plugin_mailbox_messages WHERE ${whereSql}`)
+            .bind(...args),
+          db
+            .prepare(
+              `SELECT id, mailbox_id, from_address, from_name, to_address, subject, snippet,
+                      attachments_json, raw_size, is_read, received_at
+               FROM plugin_mailbox_messages
+               WHERE ${whereSql}
+               ORDER BY received_at DESC, id DESC
+               LIMIT ? OFFSET ?`,
+            )
+            .bind(...args, limit, offset),
+        ]),
+      [{ results: [{ total: 0 }] }, { results: [] }],
     );
     const countRow = (countRes?.results?.[0] ?? null) as { total: number } | null;
     const listRows = (listRes?.results ?? []) as MessageRow[];
@@ -135,11 +138,18 @@ export function registerMessageRoutes(
             .bind(id),
         ]
       : readStmts;
+    const emptyReadResult: [{ results: unknown[] }, { results: unknown[] }] = [
+      { results: [] },
+      { results: [] },
+    ];
     let msgRes: { results?: unknown[] } | undefined;
     let attRes: { results?: unknown[] } | undefined;
     let readMarkSkipped = false;
     try {
-      [msgRes, attRes] = await withMailboxSchema(db, () => db.batch<unknown>(stmts));
+      [msgRes, attRes] = await withMissingSchemaFallback(
+        () => db.batch<unknown>(stmts),
+        emptyReadResult,
+      );
     } catch (err) {
       if (!shouldMarkRead || !isD1WriteDegradedError(err)) {
         throw err;
@@ -148,9 +158,14 @@ export function registerMessageRoutes(
         "[mailbox] D1 write unavailable; serving message read-only without marking read:",
         err,
       );
-      [msgRes, attRes] = await withMailboxSchema(db, () => db.batch<unknown>(readStmts));
-      readMarkSkipped = true;
-      c.header("X-Rin-Degraded", "d1-write-quota");
+      [msgRes, attRes] = await withMissingSchemaFallback(
+        () => db.batch<unknown>(readStmts),
+        emptyReadResult,
+      );
+      if (msgRes?.results?.length) {
+        readMarkSkipped = true;
+        c.header("X-Rin-Degraded", "d1-write-quota");
+      }
     }
     const row = (msgRes?.results?.[0] ?? null) as MessageRow | null;
     if (!row) return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
@@ -176,7 +191,10 @@ export function registerMessageRoutes(
     }
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    const file = await withMailboxSchema(db, () => loadAttachmentBinary(db, env, messageId, attId));
+    const file = await withMissingSchemaFallback(
+      () => loadAttachmentBinary(db, env, messageId, attId),
+      null,
+    );
     if (!file) {
       return c.json({ error: { code: "NOT_FOUND", message: "Attachment not found" } }, 404);
     }
