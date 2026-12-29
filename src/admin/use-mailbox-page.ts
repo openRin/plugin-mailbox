@@ -173,16 +173,16 @@ export function useMailboxPage() {
 
   async function deleteMessageById(id: number) {
     const ok = await confirmDialog({
-      title: t("deleteMessageTitle"),
-      description: t("deleteMessageDesc"),
-      confirmLabel: t("deleteMessage"),
-      cancelLabel: t("cancel"),
+      title: t("plugin.mailbox.deleteMessageTitle"),
+      description: t("plugin.mailbox.deleteMessageDesc"),
+      confirmLabel: t("plugin.mailbox.deleteMessage"),
+      cancelLabel: t("plugin.mailbox.cancel"),
       tone: "danger",
     });
     if (!ok) return;
     try {
       await mailboxApi.deleteMessage(id);
-      toast.success(t("deleted"));
+      toast.success(t("plugin.mailbox.deleted"));
       if (activeMessage.value?.id === id) activeMessage.value = null;
       await Promise.all([loadMailboxes(true), loadMessages(false)]);
     } catch (err) {
@@ -222,7 +222,7 @@ export function useMailboxPage() {
   async function copyAddress(address: string) {
     try {
       await navigator.clipboard.writeText(address);
-      toast.success(t("copiedAddress", { address }));
+      toast.success(t("plugin.mailbox.copiedAddress", { address }));
     } catch {
       // Ignore clipboard errors
     }
@@ -262,16 +262,16 @@ export function useMailboxPage() {
 
   async function deleteMailbox(mb: MailboxSummaryDTO) {
     const ok = await confirmDialog({
-      title: t("deleteMailboxTitle"),
-      description: t("deleteMailboxDesc", { address: mb.address }),
-      confirmLabel: t("deleteMailbox"),
-      cancelLabel: t("cancel"),
+      title: t("plugin.mailbox.deleteMailboxTitle"),
+      description: t("plugin.mailbox.deleteMailboxDesc", { address: mb.address }),
+      confirmLabel: t("plugin.mailbox.deleteMailbox"),
+      cancelLabel: t("plugin.mailbox.cancel"),
       tone: "danger",
     });
     if (!ok) return;
     try {
       await mailboxApi.deleteMailbox(mb.id);
-      toast.success(t("deleted"));
+      toast.success(t("plugin.mailbox.deleted"));
       await loadMailboxes(false);
       void checkRoutingStatus();
     } catch (err) {

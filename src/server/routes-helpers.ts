@@ -1,4 +1,5 @@
 import type { RinD1Database } from "@openrin/contracts";
+import { skipD1Bookmark } from "@openrin/server/d1-session";
 import { ensureMailboxTables } from "../migrations.ts";
 import { isMissingSchemaError, runD1WithRetry, runWithSchemaBootstrap } from "./d1-retry.ts";
 import { normalizeEmailAddress, parseAddressHeader } from "./mime-decode.ts";
@@ -12,6 +13,32 @@ import {
   type MailboxMessageListItemDTO,
   type MailboxSummaryDTO,
 } from "./types.ts";
+
+export const D1_DEGRADED_HEADER = "X-Rin-Degraded";
+export const D1_DEGRADED_WRITE_QUOTA = "d1-write-quota";
+
+export function markD1WriteQuotaDegraded(c: {
+  header: (name: string, value: string) => void;
+}): void {
+  c.header(D1_DEGRADED_HEADER, D1_DEGRADED_WRITE_QUOTA);
+  skipD1Bookmark(c);
+}
+
+export function respondD1WriteQuota(c: {
+  header: (name: string, value: string) => void;
+  json: (data: unknown, status: 503) => Response;
+}): Response {
+  markD1WriteQuotaDegraded(c);
+  return c.json(
+    {
+      error: {
+        code: "SERVICE_UNAVAILABLE",
+        message: "Database write quota exceeded; try again later",
+      },
+    },
+    503,
+  );
+}
 
 export interface MailboxRow {
   id: number;

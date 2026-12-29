@@ -1,6 +1,7 @@
 import { type RinD1Database, v } from "@openrin/contracts";
 import type { Router } from "@openrin/contracts/router";
 import type { QueueService } from "@openrin/plugin-kernel/server";
+import { isD1ReadOnlyOrQuotaError } from "@openrin/server/errors";
 import {
   type AttachmentMetaRow,
   buildContentDisposition,
@@ -20,7 +21,9 @@ import {
 } from "./batch-delete.ts";
 import {
   type MessageRow,
+  markD1WriteQuotaDegraded,
   parseId,
+  respondD1WriteQuota,
   toMessageDetailDto,
   toMessageListDto,
   withMailboxSchema,
@@ -102,24 +105,21 @@ export function registerMessageRoutes(
       return c.json({ error: { code: "BAD_REQUEST", message: "Invalid mailbox id" } }, 400);
     }
     const db = getDb();
-    await withMailboxSchema(db, () =>
-      db
-        .prepare(
-          "UPDATE plugin_mailbox_messages SET is_read = 1 WHERE mailbox_id = ? AND is_read = 0",
-        )
-        .bind(mailboxId)
-        .run(),
-    );
+    try {
+      await withMailboxSchema(db, () =>
+        db
+          .prepare(
+            "UPDATE plugin_mailbox_messages SET is_read = 1 WHERE mailbox_id = ? AND is_read = 0",
+          )
+          .bind(mailboxId)
+          .run(),
+      );
+    } catch (err) {
+      if (isD1ReadOnlyOrQuotaError(err)) return respondD1WriteQuota(c);
+      throw err;
+    }
     return c.json({ ok: true });
   });
-
-  const D1_WRITE_DEGRADED_RE =
-    /\bD1_ERROR\b.*(?:daily row (?:write|read) limit|exceeded.*(?:quota|limit)|storage limit|free tier)|attempt to write a readonly database|SQLITE_READONLY|database is read-only/i;
-
-  function isD1WriteDegradedError(err: unknown): boolean {
-    const msg = err instanceof Error ? err.message : String(err ?? "");
-    return D1_WRITE_DEGRADED_RE.test(msg);
-  }
 
   app.get("/messages/:id", async (c) => {
     const id = parseId(c.req.param("id"));
@@ -151,7 +151,7 @@ export function registerMessageRoutes(
         emptyReadResult,
       );
     } catch (err) {
-      if (!shouldMarkRead || !isD1WriteDegradedError(err)) {
+      if (!shouldMarkRead || !isD1ReadOnlyOrQuotaError(err)) {
         throw err;
       }
       console.warn(
@@ -164,7 +164,7 @@ export function registerMessageRoutes(
       );
       if (msgRes?.results?.length) {
         readMarkSkipped = true;
-        c.header("X-Rin-Degraded", "d1-write-quota");
+        markD1WriteQuotaDegraded(c);
       }
     }
     const row = (msgRes?.results?.[0] ?? null) as MessageRow | null;
@@ -221,14 +221,20 @@ export function registerMessageRoutes(
       return c.json({ error: { code: "VALIDATION_ERROR", message: "Invalid payload" } }, 400);
     }
     const db = getDb();
-    const updated = await withMailboxSchema(db, () =>
-      db
-        .prepare(
-          "UPDATE plugin_mailbox_messages SET is_read = ? WHERE id = ? RETURNING id, is_read",
-        )
-        .bind(parsed.output.isRead ? 1 : 0, id)
-        .first<{ id: number; is_read: number }>(),
-    );
+    let updated: { id: number; is_read: number } | null;
+    try {
+      updated = await withMailboxSchema(db, () =>
+        db
+          .prepare(
+            "UPDATE plugin_mailbox_messages SET is_read = ? WHERE id = ? RETURNING id, is_read",
+          )
+          .bind(parsed.output.isRead ? 1 : 0, id)
+          .first<{ id: number; is_read: number }>(),
+      );
+    } catch (err) {
+      if (isD1ReadOnlyOrQuotaError(err)) return respondD1WriteQuota(c);
+      throw err;
+    }
     if (!updated)
       return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
     return c.json({ ok: true, isRead: updated.is_read === 1 });
@@ -271,9 +277,13 @@ export function registerMessageRoutes(
       );
     }
 
-    const deletedCount = await withMailboxSchema(db, () =>
-      deleteMessagesChunked(db, env, uniqueIds),
-    );
+    let deletedCount: number;
+    try {
+      deletedCount = await withMailboxSchema(db, () => deleteMessagesChunked(db, env, uniqueIds));
+    } catch (err) {
+      if (isD1ReadOnlyOrQuotaError(err)) return respondD1WriteQuota(c);
+      throw err;
+    }
     return c.json({ ok: true, mode: "sync" as const, deletedCount });
   });
 
@@ -282,13 +292,19 @@ export function registerMessageRoutes(
     if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid message id" } }, 400);
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    await withMailboxSchema(db, () => cleanupAttachmentsR2ByMessage(db, env, id));
-    const removed = await withMailboxSchema(db, () =>
-      db
-        .prepare("DELETE FROM plugin_mailbox_messages WHERE id = ? RETURNING id")
-        .bind(id)
-        .first<{ id: number }>(),
-    );
+    let removed: { id: number } | null;
+    try {
+      await withMailboxSchema(db, () => cleanupAttachmentsR2ByMessage(db, env, id));
+      removed = await withMailboxSchema(db, () =>
+        db
+          .prepare("DELETE FROM plugin_mailbox_messages WHERE id = ? RETURNING id")
+          .bind(id)
+          .first<{ id: number }>(),
+      );
+    } catch (err) {
+      if (isD1ReadOnlyOrQuotaError(err)) return respondD1WriteQuota(c);
+      throw err;
+    }
     if (!removed)
       return c.json({ error: { code: "NOT_FOUND", message: "Message not found" } }, 404);
     return c.json({ ok: true });

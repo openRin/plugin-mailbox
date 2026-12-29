@@ -77,9 +77,9 @@ watch(
 
 const viewOptions = computed(() => {
   const opts: Array<{ value: string; label: string }> = [];
-  if (props.message?.htmlBody) opts.push({ value: "html", label: t("viewHtml") });
-  opts.push({ value: "text", label: t("viewText") });
-  opts.push({ value: "headers", label: t("viewHeaders") });
+  if (props.message?.htmlBody) opts.push({ value: "html", label: t("plugin.mailbox.viewHtml") });
+  opts.push({ value: "text", label: t("plugin.mailbox.viewText") });
+  opts.push({ value: "headers", label: t("plugin.mailbox.viewHeaders") });
   return opts;
 });
 
@@ -111,13 +111,13 @@ const formattedHeaders = computed(() =>
       <div class="mailbox-flat-empty">
         <MailOpen :size="26" class="mailbox-flat-empty-icon" />
         <p class="rin-text" data-size="sm" data-weight="semibold">
-          {{ props.hasMessages ? t("selectMessageTitle") : t("emptyMessagesTitle") }}
+          {{ props.hasMessages ? t("plugin.mailbox.selectMessageTitle") : t("plugin.mailbox.emptyMessagesTitle") }}
         </p>
         <p class="rin-text" data-size="xs" data-tone="muted">
           {{
             props.hasMessages
-              ? t("selectMessageDesc")
-              : t("emptyMessagesDesc", { address: props.selectedMailbox?.address ?? "" })
+              ? t("plugin.mailbox.selectMessageDesc")
+              : t("plugin.mailbox.emptyMessagesDesc", { address: props.selectedMailbox?.address ?? "" })
           }}
         </p>
         <RinButton
@@ -128,7 +128,7 @@ const formattedHeaders = computed(() =>
           @click="emit('copyAddress', props.selectedMailbox.address)"
         >
           <Copy :size="14" />
-          <span>{{ t("copyAddress") }}</span>
+          <span>{{ t("plugin.mailbox.copyAddress") }}</span>
         </RinButton>
       </div>
     </div>
@@ -144,15 +144,15 @@ const formattedHeaders = computed(() =>
             @click="emit('back')"
           >
             <ArrowLeft :size="14" />
-            <span>{{ t("backToList") }}</span>
+            <span>{{ t("plugin.mailbox.backToList") }}</span>
           </RinButton>
           <RinButton
             type="button"
             size="sm"
             variant="ghost"
             :disabled="!props.hasPrev"
-            :title="t('prevMessage')"
-            :aria-label="t('prevMessage')"
+            :title="t('plugin.mailbox.prevMessage')"
+            :aria-label="t('plugin.mailbox.prevMessage')"
             @click="emit('prev')"
           >
             <ChevronLeft :size="14" />
@@ -162,8 +162,8 @@ const formattedHeaders = computed(() =>
             size="sm"
             variant="ghost"
             :disabled="!props.hasNext"
-            :title="t('nextMessage')"
-            :aria-label="t('nextMessage')"
+            :title="t('plugin.mailbox.nextMessage')"
+            :aria-label="t('plugin.mailbox.nextMessage')"
             @click="emit('next')"
           >
             <ChevronRight :size="14" />
@@ -180,8 +180,8 @@ const formattedHeaders = computed(() =>
             type="button"
             size="sm"
             variant="ghost"
-            :title="props.message.isRead ? t('markUnread') : t('markRead')"
-            :aria-label="props.message.isRead ? t('markUnread') : t('markRead')"
+            :title="props.message.isRead ? t('plugin.mailbox.markUnread') : t('plugin.mailbox.markRead')"
+            :aria-label="props.message.isRead ? t('plugin.mailbox.markUnread') : t('plugin.mailbox.markRead')"
             @click="emit('toggleRead', !props.message.isRead)"
           >
             <Mail v-if="props.message.isRead" :size="14" />
@@ -191,8 +191,8 @@ const formattedHeaders = computed(() =>
             type="button"
             size="sm"
             variant="ghost"
-            :title="t('deleteMessage')"
-            :aria-label="t('deleteMessage')"
+            :title="t('plugin.mailbox.deleteMessage')"
+            :aria-label="t('plugin.mailbox.deleteMessage')"
             @click="emit('delete')"
           >
             <Trash2 :size="14" />
@@ -202,7 +202,7 @@ const formattedHeaders = computed(() =>
 
       <div class="mailbox-detail-header">
         <h2 class="rin-text" data-size="md" data-weight="semibold" style="margin: 0">
-          {{ props.message.subject || t("noSubject") }}
+          {{ props.message.subject || t("plugin.mailbox.noSubject") }}
         </h2>
 
         <RinRow justify="between" align="center" wrap :gap="3">
@@ -225,7 +225,7 @@ const formattedHeaders = computed(() =>
                 </span>
               </div>
               <span class="rin-text" data-size="xs" data-tone="muted">
-                {{ t("to") }}: {{ props.message.toAddress }}
+                {{ t("plugin.mailbox.to") }}: {{ props.message.toAddress }}
               </span>
             </RinColumn>
           </RinRow>
@@ -242,10 +242,10 @@ const formattedHeaders = computed(() =>
           wrap
         >
           <span v-if="props.message.cc.length > 0" class="rin-text" data-size="xs" data-tone="muted">
-            {{ t("cc") }}: {{ props.message.cc.join(", ") }}
+            {{ t("plugin.mailbox.cc") }}: {{ props.message.cc.join(", ") }}
           </span>
           <span v-if="props.message.replyTo" class="rin-text" data-size="xs" data-tone="muted">
-            {{ t("replyTo") }}: {{ props.message.replyTo }}
+            {{ t("plugin.mailbox.replyTo") }}: {{ props.message.replyTo }}
           </span>
         </RinRow>
 
@@ -264,12 +264,12 @@ const formattedHeaders = computed(() =>
           class="mailbox-html-frame"
           sandbox=""
           :srcdoc="sandboxedSrcDoc"
-          :title="props.message.subject || t('noSubject')"
+          :title="props.message.subject || t('plugin.mailbox.noSubject')"
         />
         <pre v-else-if="viewMode === 'text'" class="mailbox-plain-pre">{{
-          props.message.textBody || t("emptyBody")
+          props.message.textBody || t("plugin.mailbox.emptyBody")
         }}</pre>
-        <pre v-else class="mailbox-plain-pre">{{ formattedHeaders || t("emptyBody") }}</pre>
+        <pre v-else class="mailbox-plain-pre">{{ formattedHeaders || t("plugin.mailbox.emptyBody") }}</pre>
       </div>
     </div>
   </section>

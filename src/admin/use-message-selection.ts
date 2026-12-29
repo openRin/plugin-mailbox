@@ -102,10 +102,10 @@ export function useMessageSelection({
     const ids = [...selectedIds.value];
     if (ids.length === 0 || deletingBatch.value) return;
     const ok = await confirmDialog({
-      title: t("batchDeleteTitle", { count: ids.length }),
-      description: t("deleteMessageDesc"),
-      confirmLabel: t("batchDelete"),
-      cancelLabel: t("cancel"),
+      title: t("plugin.mailbox.batchDeleteTitle", { count: ids.length }),
+      description: t("plugin.mailbox.deleteMessageDesc"),
+      confirmLabel: t("plugin.mailbox.batchDelete"),
+      cancelLabel: t("plugin.mailbox.cancel"),
       tone: "danger",
     });
     if (!ok) return;
@@ -139,11 +139,11 @@ export function useMessageSelection({
           totalMessages.value = Math.max(0, totalMessages.value - removedVisibleCount);
         }
         clearSelection();
-        toast.success(t("batchDeleteQueued", { count: totalQueued + totalDeleted }));
+        toast.success(t("plugin.mailbox.batchDeleteQueued", { count: totalQueued + totalDeleted }));
         scheduleQueuedRefresh();
       } else {
         clearSelection();
-        toast.success(t("batchDeleted", { count: totalDeleted }));
+        toast.success(t("plugin.mailbox.batchDeleted", { count: totalDeleted }));
         await reloadAfterDelete();
       }
     } catch (err) {

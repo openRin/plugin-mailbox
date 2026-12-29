@@ -1,4 +1,5 @@
 import { defineServerPlugin, type QueueService } from "@openrin/plugin-kernel/server";
+import { isD1ReadOnlyOrQuotaError } from "@openrin/server/errors";
 import { MAILBOX_MIGRATIONS } from "./migrations.ts";
 import { prepareSaveMessageAttachments } from "./server/attachments.ts";
 import {
@@ -9,7 +10,7 @@ import {
 import { normalizeEmailAddress } from "./server/mime-decode.ts";
 import { parseInboundEmail } from "./server/mime-parser.ts";
 import { createMailboxRoutes } from "./server/routes.ts";
-import { withMailboxSchema } from "./server/routes-helpers.ts";
+import { withMailboxSchema, withMissingSchemaFallback } from "./server/routes-helpers.ts";
 import {
   prepareInboundTelemetryStatements,
   recordInboundTelemetry,
@@ -44,7 +45,18 @@ export const mailboxServerPlugin = defineServerPlugin({
         queue.register(MAILBOX_BATCH_DELETE_TASK, async (data, qCtx) => {
           const ids = normalizeBatchDeleteIds(data.ids);
           if (ids.length === 0) return;
-          await withMailboxSchema(qCtx.db, () => deleteMessagesChunked(qCtx.db, qCtx.env, ids));
+          try {
+            await withMailboxSchema(qCtx.db, () => deleteMessagesChunked(qCtx.db, qCtx.env, ids));
+          } catch (err) {
+            if (isD1ReadOnlyOrQuotaError(err)) {
+              console.warn(
+                "[mailbox] D1 write quota or read-only error during batch delete; acking:",
+                err,
+              );
+              return;
+            }
+            throw err;
+          }
         }),
       );
     };
@@ -105,11 +117,13 @@ export const mailboxServerPlugin = defineServerPlugin({
           message.setReject("Invalid recipient address");
           return;
         }
-        const mailbox = await withMailboxSchema(db, () =>
-          db
-            .prepare("SELECT id, enabled FROM plugin_mailbox_mailboxes WHERE address = ? LIMIT 1")
-            .bind(recipient)
-            .first<{ id: number; enabled: number }>(),
+        const mailbox = await withMissingSchemaFallback(
+          () =>
+            db
+              .prepare("SELECT id, enabled FROM plugin_mailbox_mailboxes WHERE address = ? LIMIT 1")
+              .bind(recipient)
+              .first<{ id: number; enabled: number }>(),
+          null,
         );
         if (!mailbox) {
           await recordInboundTelemetry(db, {

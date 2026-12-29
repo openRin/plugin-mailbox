@@ -30,13 +30,13 @@ const hasMxError = computed(() =>
 <template>
   <RinDialog
     :open="props.open"
-    :title="t('setupTitle')"
+    :title="t('plugin.mailbox.setupTitle')"
     @update:open="emit('update:open', $event)"
   >
     <RinColumn :gap="3">
       <div v-if="props.routingStatus" class="mailbox-diag-panel">
         <RinRow justify="between" align="center" :gap="2">
-          <span class="rin-text" data-size="xs" data-weight="semibold">{{ t("diagTitle") }}</span>
+          <span class="rin-text" data-size="xs" data-weight="semibold">{{ t("plugin.mailbox.diagTitle") }}</span>
           <RinButton
             type="button"
             size="sm"
@@ -45,7 +45,7 @@ const hasMxError = computed(() =>
             @click="emit('recheck')"
           >
             <RefreshCw :size="13" :class="props.checkingRouting ? 'mailbox-spin' : undefined" />
-            <span>{{ props.checkingRouting ? t("statusChecking") : t("recheckRouting") }}</span>
+            <span>{{ props.checkingRouting ? t("plugin.mailbox.statusChecking") : t("plugin.mailbox.recheckRouting") }}</span>
           </RinButton>
         </RinRow>
 
@@ -57,7 +57,7 @@ const hasMxError = computed(() =>
               <CheckCircle2 v-else :size="15" />
             </span>
             <div class="mailbox-diag-body">
-              <div class="mailbox-diag-label">{{ t("diagMxCheck") }}</div>
+              <div class="mailbox-diag-label">{{ t("plugin.mailbox.diagMxCheck") }}</div>
               <div
                 v-for="dom in props.routingStatus.domains"
                 :key="dom.domain"
@@ -65,14 +65,14 @@ const hasMxError = computed(() =>
               >
                 <code>{{ dom.domain }}</code> —
                 <template v-if="dom.mxStatus === 'ok'">
-                  {{ t("diagMxOk") }} ({{ dom.mxRecords.join(", ") }})
+                  {{ t("plugin.mailbox.diagMxOk") }} ({{ dom.mxRecords.join(", ") }})
                 </template>
                 <template v-else-if="dom.mxStatus === 'missing'">
-                  {{ t("diagMxMissing") }}
+                  {{ t("plugin.mailbox.diagMxMissing") }}
                   <span v-if="dom.mxRecords.length">({{ dom.mxRecords.join(", ") }})</span>
                 </template>
                 <template v-else>
-                  {{ t("diagMxError") }}<span v-if="dom.error"> ({{ dom.error }})</span>
+                  {{ t("plugin.mailbox.diagMxError") }}<span v-if="dom.error"> ({{ dom.error }})</span>
                 </template>
               </div>
             </div>
@@ -94,22 +94,22 @@ const hasMxError = computed(() =>
               <AlertTriangle v-else :size="15" />
             </span>
             <div class="mailbox-diag-body">
-              <div class="mailbox-diag-label">{{ t("diagWorkerCheck") }}</div>
+              <div class="mailbox-diag-label">{{ t("plugin.mailbox.diagWorkerCheck") }}</div>
               <div class="mailbox-diag-sub">
                 <template v-if="props.routingStatus.telemetry.hasReceivedAny">
                   {{
-                    t("diagWorkerConnected", {
+                    t("plugin.mailbox.diagWorkerConnected", {
                       count: props.routingStatus.telemetry.totalInboundCount,
                     })
                   }}
                 </template>
                 <template v-else>
-                  {{ t("diagWorkerUnverified") }}
+                  {{ t("plugin.mailbox.diagWorkerUnverified") }}
                 </template>
               </div>
               <div v-if="props.routingStatus.workerTargets.length > 0" class="mailbox-diag-sub">
                 {{
-                  t("diagWorkerTargets", {
+                  t("plugin.mailbox.diagWorkerTargets", {
                     targets: props.routingStatus.workerTargets.join(", "),
                   })
                 }}
@@ -123,7 +123,7 @@ const hasMxError = computed(() =>
               >
                 <template v-if="props.routingStatus.telemetry.lastInboundStatus !== 'accepted'">
                   {{
-                    t("diagLastRejected", {
+                    t("plugin.mailbox.diagLastRejected", {
                       to: props.routingStatus.telemetry.lastInboundTo,
                       status: props.routingStatus.telemetry.lastInboundStatus,
                     })
@@ -131,7 +131,7 @@ const hasMxError = computed(() =>
                 </template>
                 <template v-else>
                   {{
-                    t("lastReceivedAt", {
+                    t("plugin.mailbox.lastReceivedAt", {
                       time: formatFullDateTime(props.routingStatus.telemetry.lastInboundAt, locale),
                     })
                   }}
@@ -149,15 +149,15 @@ const hasMxError = computed(() =>
               <XCircle v-else :size="15" />
             </span>
             <div class="mailbox-diag-body">
-              <div class="mailbox-diag-label">{{ t("diagMailboxCheck") }}</div>
+              <div class="mailbox-diag-label">{{ t("plugin.mailbox.diagMailboxCheck") }}</div>
               <div class="mailbox-diag-sub">
                 {{
                   props.routingStatus.enabledMailboxCount > 0
-                    ? t("diagMailboxOk", {
+                    ? t("plugin.mailbox.diagMailboxOk", {
                         enabled: props.routingStatus.enabledMailboxCount,
                         total: props.routingStatus.totalMailboxCount,
                       })
-                    : t("diagMailboxNone")
+                    : t("plugin.mailbox.diagMailboxNone")
                 }}
               </div>
             </div>
@@ -167,30 +167,30 @@ const hasMxError = computed(() =>
 
       <div class="mailbox-flat-tip">
         <Info :size="15" />
-        <span class="rin-text" data-size="xs" data-tone="muted">{{ t("setupTip") }}</span>
+        <span class="rin-text" data-size="xs" data-tone="muted">{{ t("plugin.mailbox.setupTip") }}</span>
       </div>
 
       <div class="mailbox-setup-steps">
         <div class="mailbox-setup-step">
           <span class="mailbox-setup-num">1</span>
-          <span class="rin-text" data-size="sm">{{ t("setupStep1") }}</span>
+          <span class="rin-text" data-size="sm">{{ t("plugin.mailbox.setupStep1") }}</span>
         </div>
         <div class="mailbox-setup-step">
           <span class="mailbox-setup-num">2</span>
           <RinRow :gap="1" align="center" wrap>
-            <span class="rin-text" data-size="sm">{{ t("setupStep2") }}</span>
+            <span class="rin-text" data-size="sm">{{ t("plugin.mailbox.setupStep2") }}</span>
             <RinCode code="Send to a Worker" variant="chip" />
           </RinRow>
         </div>
         <div class="mailbox-setup-step">
           <span class="mailbox-setup-num">3</span>
-          <span class="rin-text" data-size="sm">{{ t("setupStep3") }}</span>
+          <span class="rin-text" data-size="sm">{{ t("plugin.mailbox.setupStep3") }}</span>
         </div>
       </div>
 
       <RinRow justify="end">
         <RinButton type="button" size="sm" variant="secondary" @click="emit('update:open', false)">
-          {{ t("close") }}
+          {{ t("plugin.mailbox.close") }}
         </RinButton>
       </RinRow>
     </RinColumn>

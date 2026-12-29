@@ -186,7 +186,7 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     expect(count.cnt).toBe(3);
   });
 
-  test("auto-bootstraps tables via ensureMailboxTables and retries once on no such table", async () => {
+  test("cold-start unknown recipient performs zero DDL and rejects cleanly", async () => {
     const sqlite = new Database(":memory:");
     sqlite.exec("PRAGMA foreign_keys = ON;");
     const tracked = createTrackedD1(sqlite);
@@ -196,14 +196,13 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
     await receive({ db: tracked.db, env: {}, message: msg, execCtx: {} });
 
     expect(msg.rejectedReason).toBe("Mailbox does not exist or is disabled");
-    // Batched schema creation (10 statements) + PRAGMA table_info = 11 DDL statements once
-    expect(tracked.ddlCount()).toBe(11);
-    expect(tracked.batchSizes[0]).toBe(10);
+    expect(tracked.ddlCount()).toBe(0);
 
-    // Subsequent inbound email on the same DB uses 0 DDL statements
+    // Subsequent inbound email on the same cold DB also uses 0 DDL statements
     tracked.reset();
     const msg2 = makeMessage("missing@xeu.life", "Second");
     await receive({ db: tracked.db, env: {}, message: msg2, execCtx: {} });
+    expect(msg2.rejectedReason).toBe("Mailbox does not exist or is disabled");
     expect(tracked.ddlCount()).toBe(0);
   });
 
@@ -277,18 +276,29 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
       expect(ms).toBeLessThanOrEqual(300);
     }
 
-    // Permanent errors must fail immediately without retry
-    for (const errMsg of [
-      "D1_ERROR: UNIQUE constraint failed: plugin_mailbox_mailboxes.address",
-      "D1_ERROR: syntax error near VALUES",
-      "no such table: plugin_mailbox_mailboxes",
+    // Permanent and D1 quota / read-only errors must fail immediately without retry
+    for (const err of [
+      new Error("D1_ERROR: UNIQUE constraint failed: plugin_mailbox_mailboxes.address"),
+      new Error("D1_ERROR: syntax error near VALUES"),
+      new Error("no such table: plugin_mailbox_mailboxes"),
+      new Error("D1_ERROR: daily row write limit exceeded"),
+      new Error("D1_ERROR: exceeded free tier storage limit"),
+      new Error("attempt to write a readonly database"),
+      new Error("SQLITE_READONLY"),
+      new Error("database is read-only"),
+      new Error("query failed", {
+        cause: new Error("wrapped", {
+          cause: new Error("D1_ERROR: daily row read limit exceeded"),
+        }),
+      }),
     ]) {
+      expect(isTransientD1Error(err)).toBe(false);
       let attempts = 0;
       await expect(
         runD1WithRetry(
           async () => {
             attempts += 1;
-            throw new Error(errMsg);
+            throw err;
           },
           { sleep: async () => {} },
         ),
@@ -460,5 +470,105 @@ describe("@openrin/plugin-mailbox inbound D1 resilience", () => {
       .prepare("SELECT COUNT(*) AS cnt FROM plugin_mailbox_messages")
       .get() as { cnt: number };
     expect(remaining.cnt).toBe(0);
+  });
+
+  test("queue batch-delete acks cleanly on D1 quota or read-only errors and rethrows other errors", async () => {
+    const quotaDb = {
+      prepare() {
+        const stmt = {
+          bind: () => stmt,
+          async first() {
+            throw new Error("D1_ERROR: daily row write limit exceeded");
+          },
+          async all() {
+            throw new Error("D1_ERROR: daily row write limit exceeded");
+          },
+          async run() {
+            throw new Error("D1_ERROR: daily row write limit exceeded");
+          },
+        };
+        return stmt;
+      },
+      async batch() {
+        throw new Error("D1_ERROR: daily row write limit exceeded");
+      },
+    } as unknown as RinD1Database;
+
+    const brokenDb = {
+      prepare() {
+        const stmt = {
+          bind: () => stmt,
+          async first() {
+            throw new Error("D1_ERROR: unexpected schema corruption");
+          },
+          async all() {
+            throw new Error("D1_ERROR: unexpected schema corruption");
+          },
+          async run() {
+            throw new Error("D1_ERROR: unexpected schema corruption");
+          },
+        };
+        return stmt;
+      },
+      async batch() {
+        throw new Error("D1_ERROR: unexpected schema corruption");
+      },
+    } as unknown as RinD1Database;
+
+    let queueHandler:
+      | ((data: Record<string, unknown>, ctx: QueueTaskContext) => Promise<void>)
+      | undefined;
+    const queueService: QueueService = {
+      register(taskType, fn) {
+        if (taskType === MAILBOX_BATCH_DELETE_TASK) queueHandler = fn;
+        return () => {};
+      },
+      async enqueue() {
+        return "queue";
+      },
+      async enqueueBatch() {
+        return "queue";
+      },
+    };
+    const services = new Map<string, unknown>([
+      ["db", { raw: quotaDb, kv: () => {}, tableName: (_p: string, n: string) => n }],
+      ["router", { route: () => () => {}, lazy: () => () => {}, use: () => () => {} }],
+      ["email", { register: () => () => {} }],
+      ["queue", queueService],
+    ]);
+    mailboxServerPlugin.apply(
+      {
+        id: "mailbox",
+        config: {},
+        require: (key: string) => services.get(key) as never,
+        service: (key: string) => services.get(key) as never,
+        events: createKernel().events,
+        onDispose: () => {},
+      } as never,
+      {},
+    );
+    expect(queueHandler).toBeDefined();
+
+    const warnings: unknown[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => warnings.push(args);
+    try {
+      await expect(
+        queueHandler!(
+          { ids: [1, 2] },
+          { db: quotaDb, env: {}, attempts: 1, isFinalAttempt: false },
+        ),
+      ).resolves.toBeUndefined();
+      expect(warnings.length).toBe(1);
+
+      await expect(
+        queueHandler!(
+          { ids: [1, 2] },
+          { db: brokenDb, env: {}, attempts: 1, isFinalAttempt: false },
+        ),
+      ).rejects.toThrow("unexpected schema corruption");
+    } finally {
+      console.warn = origWarn;
+    }
   });
 });

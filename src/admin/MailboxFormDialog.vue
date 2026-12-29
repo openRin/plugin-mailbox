@@ -32,9 +32,13 @@ const enabled = ref(true);
 const saving = ref(false);
 
 const isEdit = computed(() => props.editing !== null);
-const dialogTitle = computed(() => (isEdit.value ? t("editMailbox") : t("newMailbox")));
+const dialogTitle = computed(() =>
+  isEdit.value ? t("plugin.mailbox.editMailbox") : t("plugin.mailbox.newMailbox"),
+);
 const addressPlaceholder = computed(() =>
-  props.suggestedDomain ? `contact@${props.suggestedDomain}` : t("addressPlaceholder"),
+  props.suggestedDomain
+    ? `contact@${props.suggestedDomain}`
+    : t("plugin.mailbox.addressPlaceholder"),
 );
 const previewInitial = computed(() =>
   getMailboxInitial(address.value || addressPlaceholder.value, label.value),
@@ -88,7 +92,7 @@ async function submit() {
           color: effectiveColor,
           enabled: enabled.value,
         });
-    toast.success(t("saved"));
+    toast.success(t("plugin.mailbox.saved"));
     emit("saved", res.item);
     emit("update:open", false);
   } catch (err) {
@@ -113,12 +117,12 @@ void MAILBOX_ICON_IDS;
           <RinInput
             v-model="address"
             type="email"
-            :label="t('addressLabel')"
+            :label="t('plugin.mailbox.addressLabel')"
             :placeholder="addressPlaceholder"
             :disabled="isEdit"
           />
           <div class="mailbox-domain-hint">
-            <span class="rin-text" data-size="xs" data-tone="muted">{{ t("addressHint") }}</span>
+            <span class="rin-text" data-size="xs" data-tone="muted">{{ t("plugin.mailbox.addressHint") }}</span>
             <RinButton
               v-if="!isEdit && props.suggestedDomain && !address.includes('@')"
               type="button"
@@ -133,12 +137,12 @@ void MAILBOX_ICON_IDS;
 
         <RinInput
           v-model="label"
-          :label="t('labelField')"
-          :placeholder="t('labelPlaceholder')"
+          :label="t('plugin.mailbox.labelField')"
+          :placeholder="t('plugin.mailbox.labelPlaceholder')"
         />
 
         <RinColumn :gap="2">
-          <span class="rin-text" data-size="xs" data-weight="medium">{{ t("iconField") }}</span>
+          <span class="rin-text" data-size="xs" data-weight="medium">{{ t("plugin.mailbox.iconField") }}</span>
           <div class="mailbox-icon-grid">
             <button
               type="button"
@@ -147,7 +151,7 @@ void MAILBOX_ICON_IDS;
               @click="selectIcon('')"
             >
               <Ban :size="13" />
-              <span>{{ t("iconNone") }}</span>
+              <span>{{ t("plugin.mailbox.iconNone") }}</span>
             </button>
             <button
               type="button"
@@ -156,7 +160,7 @@ void MAILBOX_ICON_IDS;
               @click="selectIcon('letter')"
             >
               <span class="mailbox-account-initial">{{ previewInitial }}</span>
-              <span>{{ t("iconLetter") }}</span>
+              <span>{{ t("plugin.mailbox.iconLetter") }}</span>
             </button>
             <button
               v-for="[iconId, IconComp] in lucideIconEntries"
@@ -174,7 +178,7 @@ void MAILBOX_ICON_IDS;
         </RinColumn>
 
         <RinColumn v-if="icon !== ''" :gap="2">
-          <span class="rin-text" data-size="xs" data-weight="medium">{{ t("colorField") }}</span>
+          <span class="rin-text" data-size="xs" data-weight="medium">{{ t("plugin.mailbox.colorField") }}</span>
           <div class="mailbox-color-row">
             <button
               v-for="opt in MAILBOX_COLOR_OPTIONS"
@@ -189,11 +193,11 @@ void MAILBOX_ICON_IDS;
           </div>
         </RinColumn>
 
-        <RinCheckbox v-model="enabled" :label="t('enabledField')" />
+        <RinCheckbox v-model="enabled" :label="t('plugin.mailbox.enabledField')" />
 
         <RinRow justify="end" :gap="2">
           <RinButton type="button" variant="secondary" @click="emit('update:open', false)">
-            {{ t("cancel") }}
+            {{ t("plugin.mailbox.cancel") }}
           </RinButton>
           <RinButton
             type="submit"
@@ -201,7 +205,7 @@ void MAILBOX_ICON_IDS;
             :loading="saving"
             :disabled="saving || (!isEdit && !address.trim())"
           >
-            {{ t("save") }}
+            {{ t("plugin.mailbox.save") }}
           </RinButton>
         </RinRow>
       </RinColumn>

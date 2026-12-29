@@ -963,4 +963,75 @@ describe("@openrin/plugin-mailbox", () => {
       console.warn = origWarn;
     }
   });
+
+  test("write routes return 503 with X-Rin-Degraded and X-Rin-Skip-D1-Bookmark on D1 quota/read-only errors", async () => {
+    const quotaDb = {
+      prepare() {
+        const stmt = {
+          bind: () => stmt,
+          async first() {
+            throw new Error("D1_ERROR: daily row write limit exceeded");
+          },
+          async all() {
+            throw new Error("D1_ERROR: daily row write limit exceeded");
+          },
+          async run() {
+            throw new Error("D1_ERROR: daily row write limit exceeded");
+          },
+        };
+        return stmt;
+      },
+      async batch() {
+        throw new Error("D1_ERROR: daily row write limit exceeded");
+      },
+    } as unknown as RinD1Database;
+
+    const app = new Router<{ Variables: { user?: { role: string } | null } }>();
+    app.use("*", async (c, next) => {
+      c.set("user", { role: "admin" });
+      await next();
+    });
+    app.route("/v1/admin/mailbox", createMailboxRoutes(() => quotaDb) as never);
+
+    const requests = [
+      new Request("https://rin.example/v1/admin/mailbox/mailboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: "new@example.com" }),
+      }),
+      new Request("https://rin.example/v1/admin/mailbox/mailboxes/1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: "Updated" }),
+      }),
+      new Request("https://rin.example/v1/admin/mailbox/mailboxes/1", {
+        method: "DELETE",
+      }),
+      new Request("https://rin.example/v1/admin/mailbox/mailboxes/1/mark-all-read", {
+        method: "POST",
+      }),
+      new Request("https://rin.example/v1/admin/mailbox/messages/1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isRead: true }),
+      }),
+      new Request("https://rin.example/v1/admin/mailbox/messages/batch-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [1, 2] }),
+      }),
+      new Request("https://rin.example/v1/admin/mailbox/messages/1", {
+        method: "DELETE",
+      }),
+    ];
+
+    for (const req of requests) {
+      const res = await app.fetch(req, {});
+      expect(res.status, `${req.method} ${req.url}`).toBe(503);
+      expect(res.headers.get("X-Rin-Degraded")).toBe("d1-write-quota");
+      expect(res.headers.get("X-Rin-Skip-D1-Bookmark")).toBe("1");
+      const body = (await res.json()) as { error?: { code?: string } };
+      expect(body.error?.code).toBe("SERVICE_UNAVAILABLE");
+    }
+  });
 });

@@ -1,11 +1,13 @@
 import { type RinD1Database, v } from "@openrin/contracts";
 import type { Router } from "@openrin/contracts/router";
+import { isD1ReadOnlyOrQuotaError } from "@openrin/server/errors";
 import { deleteMailboxCascadeChunked } from "./batch-delete.ts";
 import { normalizeEmailAddress } from "./mime-decode.ts";
 import {
   deriveSuggestedDomain,
   type MailboxRow,
   parseId,
+  respondD1WriteQuota,
   toMailboxDto,
   withMailboxSchema,
   withMissingSchemaFallback,
@@ -119,25 +121,31 @@ export function registerMailboxManagementRoutes(
     }
     const db = getDb();
     const nowIso = new Date().toISOString();
-    const inserted = await withMailboxSchema(db, () =>
-      db
-        .prepare(
-          `INSERT INTO plugin_mailbox_mailboxes (address, label, icon, color, enabled, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(address) DO NOTHING
-           RETURNING *`,
-        )
-        .bind(
-          address,
-          parsed.output.label,
-          parsed.output.icon,
-          parsed.output.color,
-          parsed.output.enabled ? 1 : 0,
-          nowIso,
-          nowIso,
-        )
-        .first<MailboxRow>(),
-    );
+    let inserted: MailboxRow | null;
+    try {
+      inserted = await withMailboxSchema(db, () =>
+        db
+          .prepare(
+            `INSERT INTO plugin_mailbox_mailboxes (address, label, icon, color, enabled, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(address) DO NOTHING
+             RETURNING *`,
+          )
+          .bind(
+            address,
+            parsed.output.label,
+            parsed.output.icon,
+            parsed.output.color,
+            parsed.output.enabled ? 1 : 0,
+            nowIso,
+            nowIso,
+          )
+          .first<MailboxRow>(),
+      );
+    } catch (err) {
+      if (isD1ReadOnlyOrQuotaError(err)) return respondD1WriteQuota(c);
+      throw err;
+    }
     if (!inserted) {
       return c.json(
         { error: { code: "CONFLICT", message: "Mailbox address already exists" } },
@@ -165,28 +173,34 @@ export function registerMailboxManagementRoutes(
     }
     const db = getDb();
     const nowIso = new Date().toISOString();
-    const updated = await withMailboxSchema(db, () =>
-      db
-        .prepare(
-          `UPDATE plugin_mailbox_mailboxes
-           SET label = COALESCE(?, label),
-               icon = COALESCE(?, icon),
-               color = COALESCE(?, color),
-               enabled = COALESCE(?, enabled),
-               updated_at = ?
-           WHERE id = ?
-           RETURNING *`,
-        )
-        .bind(
-          parsed.output.label ?? null,
-          parsed.output.icon ?? null,
-          parsed.output.color ?? null,
-          parsed.output.enabled !== undefined ? (parsed.output.enabled ? 1 : 0) : null,
-          nowIso,
-          id,
-        )
-        .first<MailboxRow>(),
-    );
+    let updated: MailboxRow | null;
+    try {
+      updated = await withMailboxSchema(db, () =>
+        db
+          .prepare(
+            `UPDATE plugin_mailbox_mailboxes
+             SET label = COALESCE(?, label),
+                 icon = COALESCE(?, icon),
+                 color = COALESCE(?, color),
+                 enabled = COALESCE(?, enabled),
+                 updated_at = ?
+             WHERE id = ?
+             RETURNING *`,
+          )
+          .bind(
+            parsed.output.label ?? null,
+            parsed.output.icon ?? null,
+            parsed.output.color ?? null,
+            parsed.output.enabled !== undefined ? (parsed.output.enabled ? 1 : 0) : null,
+            nowIso,
+            id,
+          )
+          .first<MailboxRow>(),
+      );
+    } catch (err) {
+      if (isD1ReadOnlyOrQuotaError(err)) return respondD1WriteQuota(c);
+      throw err;
+    }
     if (!updated) {
       return c.json({ error: { code: "NOT_FOUND", message: "Mailbox not found" } }, 404);
     }
@@ -198,7 +212,13 @@ export function registerMailboxManagementRoutes(
     if (!id) return c.json({ error: { code: "BAD_REQUEST", message: "Invalid mailbox id" } }, 400);
     const db = getDb();
     const env = (c.env ?? {}) as Record<string, unknown>;
-    const deleted = await withMailboxSchema(db, () => deleteMailboxCascadeChunked(db, env, id));
+    let deleted: boolean;
+    try {
+      deleted = await withMailboxSchema(db, () => deleteMailboxCascadeChunked(db, env, id));
+    } catch (err) {
+      if (isD1ReadOnlyOrQuotaError(err)) return respondD1WriteQuota(c);
+      throw err;
+    }
     if (!deleted) {
       return c.json({ error: { code: "NOT_FOUND", message: "Mailbox not found" } }, 404);
     }

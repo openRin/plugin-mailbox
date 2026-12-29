@@ -60,7 +60,7 @@ function handleRowKeydown(event: KeyboardEvent) {
       <div v-if="props.selectMode" class="mailbox-row-checkbox" @click.stop>
         <RinCheckbox
           :model-value="props.selected"
-          :aria-label="props.message.subject || t('noSubject')"
+          :aria-label="props.message.subject || t('plugin.mailbox.noSubject')"
           @select="(_v, ev) => emit('toggleSelect', props.message.id, ev.shiftKey)"
         />
       </div>
@@ -85,8 +85,8 @@ function handleRowKeydown(event: KeyboardEvent) {
                 size="sm"
                 variant="ghost"
                 class="mailbox-row-action-btn"
-                :title="props.message.isRead ? t('markUnread') : t('markRead')"
-                :aria-label="props.message.isRead ? t('markUnread') : t('markRead')"
+                :title="props.message.isRead ? t('plugin.mailbox.markUnread') : t('plugin.mailbox.markRead')"
+                :aria-label="props.message.isRead ? t('plugin.mailbox.markUnread') : t('plugin.mailbox.markRead')"
                 @click="emit('toggleRead', props.message)"
               >
                 <Mail v-if="props.message.isRead" :size="13" />
@@ -97,8 +97,8 @@ function handleRowKeydown(event: KeyboardEvent) {
                 size="sm"
                 variant="ghost"
                 class="mailbox-row-action-btn"
-                :title="t('deleteMessage')"
-                :aria-label="t('deleteMessage')"
+                :title="t('plugin.mailbox.deleteMessage')"
+                :aria-label="t('plugin.mailbox.deleteMessage')"
                 @click="emit('delete', props.message.id)"
               >
                 <Trash2 :size="13" />
@@ -108,7 +108,7 @@ function handleRowKeydown(event: KeyboardEvent) {
         </div>
 
         <div class="mailbox-message-subject-line" :data-unread="!props.message.isRead">
-          {{ props.message.subject || t("noSubject") }}
+          {{ props.message.subject || t("plugin.mailbox.noSubject") }}
         </div>
         <div v-if="props.message.snippet" class="mailbox-message-snippet-line">
           {{ props.message.snippet }}
