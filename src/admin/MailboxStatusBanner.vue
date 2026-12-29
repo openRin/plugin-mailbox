@@ -46,31 +46,31 @@ const bannerText = computed(() => {
   const s = props.status?.state;
   if (s === "mx_missing") {
     return {
-      title: t("bannerMxMissingTitle"),
-      desc: t("bannerMxMissingDesc", { domains: domainList.value }),
+      title: t("plugin.mailbox.bannerMxMissingTitle"),
+      desc: t("plugin.mailbox.bannerMxMissingDesc", { domains: domainList.value }),
     };
   }
   if (s === "no_worker_rule") {
     return {
-      title: t("bannerNoWorkerRuleTitle"),
-      desc: t("bannerNoWorkerRuleDesc", { domains: domainList.value }),
+      title: t("plugin.mailbox.bannerNoWorkerRuleTitle"),
+      desc: t("plugin.mailbox.bannerNoWorkerRuleDesc", { domains: domainList.value }),
     };
   }
   if (s === "no_enabled_mailbox") {
     return {
-      title: t("bannerNoEnabledTitle"),
-      desc: t("bannerNoEnabledDesc"),
+      title: t("plugin.mailbox.bannerNoEnabledTitle"),
+      desc: t("plugin.mailbox.bannerNoEnabledDesc"),
     };
   }
   if (s === "check_failed") {
     return {
-      title: t("bannerCheckFailedTitle"),
-      desc: t("bannerCheckFailedDesc"),
+      title: t("plugin.mailbox.bannerCheckFailedTitle"),
+      desc: t("plugin.mailbox.bannerCheckFailedDesc"),
     };
   }
   return {
-    title: t("bannerUnverifiedTitle"),
-    desc: t("bannerUnverifiedDesc"),
+    title: t("plugin.mailbox.bannerUnverifiedTitle"),
+    desc: t("plugin.mailbox.bannerUnverifiedDesc"),
   };
 });
 
@@ -94,7 +94,7 @@ const canDismiss = computed(
 
     <RinRow :gap="1" align="center" wrap class="mailbox-status-banner-actions">
       <RinButton type="button" size="sm" variant="secondary" @click="emit('openDiagnostics')">
-        {{ t("viewDiagnostics") }}
+        {{ t("plugin.mailbox.viewDiagnostics") }}
       </RinButton>
       <RinButton
         v-if="props.testAddress"
@@ -104,7 +104,7 @@ const canDismiss = computed(
         @click="emit('copyAddress', props.testAddress)"
       >
         <Copy :size="13" />
-        <span>{{ t("copyTestAddress") }}</span>
+        <span>{{ t("plugin.mailbox.copyTestAddress") }}</span>
       </RinButton>
       <RinButton
         type="button"
@@ -114,14 +114,14 @@ const canDismiss = computed(
         @click="emit('recheck')"
       >
         <RefreshCw :size="13" :class="props.checking ? 'mailbox-spin' : undefined" />
-        <span>{{ props.checking ? t("statusChecking") : t("recheckRouting") }}</span>
+        <span>{{ props.checking ? t("plugin.mailbox.statusChecking") : t("plugin.mailbox.recheckRouting") }}</span>
       </RinButton>
       <RinButton
         v-if="canDismiss"
         type="button"
         size="sm"
         variant="ghost"
-        :aria-label="t('close')"
+        :aria-label="t('plugin.mailbox.close')"
         @click="emit('dismiss')"
       >
         <X :size="13" />

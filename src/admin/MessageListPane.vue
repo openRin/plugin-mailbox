@@ -48,10 +48,10 @@ const emit = defineEmits<{
 const { locale, t } = useMailboxI18n();
 
 const filterOptions = computed(() => [
-  { value: "all", label: t("allMessages") },
+  { value: "all", label: t("plugin.mailbox.allMessages") },
   {
     value: "unread",
-    label: t("unreadOnly"),
+    label: t("plugin.mailbox.unreadOnly"),
     ...(props.selectedMailbox ? { count: props.selectedMailbox.unreadCount } : {}),
   },
 ]);
@@ -63,8 +63,8 @@ const allSelected = computed(
 const someSelected = computed(() => props.selectedIds.length > 0 && !allSelected.value);
 const selectedCountLabel = computed(() =>
   props.selectedIds.length > 0
-    ? t("selectedCount", { count: props.selectedIds.length })
-    : t("selectAll"),
+    ? t("plugin.mailbox.selectedCount", { count: props.selectedIds.length })
+    : t("plugin.mailbox.selectAll"),
 );
 </script>
 
@@ -75,14 +75,14 @@ const selectedCountLabel = computed(() =>
         <button
           type="button"
           class="mailbox-copy-pill"
-          :title="t('copyAddress')"
-          :aria-label="`${t('copyAddress')}: ${props.selectedMailbox.address}`"
+          :title="t('plugin.mailbox.copyAddress')"
+          :aria-label="`${t('plugin.mailbox.copyAddress')}: ${props.selectedMailbox.address}`"
           @click="emit('copyAddress', props.selectedMailbox.address)"
         >
           <span class="mailbox-copy-text">{{ props.selectedMailbox.address }}</span>
           <Copy :size="12" />
         </button>
-        <RinBadge v-if="!props.selectedMailbox.enabled" tone="warning">{{ t("paused") }}</RinBadge>
+        <RinBadge v-if="!props.selectedMailbox.enabled" tone="warning">{{ t("plugin.mailbox.paused") }}</RinBadge>
       </RinRow>
 
       <RinRow :gap="1" align="center" style="flex-shrink: 0">
@@ -91,8 +91,8 @@ const selectedCountLabel = computed(() =>
           type="button"
           size="sm"
           :variant="props.selectMode ? 'secondary' : 'ghost'"
-          :title="t('batchSelect')"
-          :aria-label="t('batchSelect')"
+          :title="t('plugin.mailbox.batchSelect')"
+          :aria-label="t('plugin.mailbox.batchSelect')"
           @click="emit('toggleSelectMode')"
         >
           <ListChecks :size="14" />
@@ -102,8 +102,8 @@ const selectedCountLabel = computed(() =>
           type="button"
           size="sm"
           variant="ghost"
-          :title="t('markAllRead')"
-          :aria-label="t('markAllRead')"
+          :title="t('plugin.mailbox.markAllRead')"
+          :aria-label="t('plugin.mailbox.markAllRead')"
           @click="emit('markAllRead')"
         >
           <CheckCheck :size="14" />
@@ -113,8 +113,8 @@ const selectedCountLabel = computed(() =>
           size="sm"
           variant="ghost"
           :disabled="props.loading"
-          :title="t('refresh')"
-          :aria-label="t('refresh')"
+          :title="t('plugin.mailbox.refresh')"
+          :aria-label="t('plugin.mailbox.refresh')"
           @click="emit('refresh')"
         >
           <RefreshCw :size="14" :class="props.loading ? 'mailbox-spin' : undefined" />
@@ -128,8 +128,8 @@ const selectedCountLabel = computed(() =>
         :value="props.searchQuery"
         type="search"
         class="mailbox-search-input"
-        :placeholder="t('searchPlaceholder')"
-        :aria-label="t('searchPlaceholder')"
+        :placeholder="t('plugin.mailbox.searchPlaceholder')"
+        :aria-label="t('plugin.mailbox.searchPlaceholder')"
         @input="emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
         @keyup.enter="emit('search')"
       />
@@ -138,8 +138,8 @@ const selectedCountLabel = computed(() =>
         type="button"
         size="sm"
         variant="ghost"
-        :title="t('clearSearch')"
-        :aria-label="t('clearSearch')"
+        :title="t('plugin.mailbox.clearSearch')"
+        :aria-label="t('plugin.mailbox.clearSearch')"
         @click="emit('clearSearch')"
       >
         <X :size="13" />
@@ -163,10 +163,10 @@ const selectedCountLabel = computed(() =>
           @click="emit('batchDelete')"
         >
           <Trash2 :size="13" />
-          <span>{{ t("batchDelete") }}</span>
+          <span>{{ t("plugin.mailbox.batchDelete") }}</span>
         </RinButton>
         <RinButton type="button" size="sm" variant="ghost" @click="emit('toggleSelectMode')">
-          {{ t("exitBatchSelect") }}
+          {{ t("plugin.mailbox.exitBatchSelect") }}
         </RinButton>
       </RinRow>
     </div>
@@ -178,7 +178,7 @@ const selectedCountLabel = computed(() =>
         @update:model-value="emit('update:filterMode', $event as 'all' | 'unread')"
       />
       <span class="rin-text" data-size="xs" data-tone="muted">
-        {{ t("messageCount", { count: props.totalMessages }) }}
+        {{ t("plugin.mailbox.messageCount", { count: props.totalMessages }) }}
       </span>
     </div>
 
@@ -193,9 +193,9 @@ const selectedCountLabel = computed(() =>
     <div v-else-if="props.messages.length === 0" class="mailbox-empty-pane">
       <div class="mailbox-flat-empty">
         <Inbox :size="24" class="mailbox-flat-empty-icon" />
-        <p class="rin-text" data-size="sm" data-weight="semibold">{{ t("emptyMessagesTitle") }}</p>
+        <p class="rin-text" data-size="sm" data-weight="semibold">{{ t("plugin.mailbox.emptyMessagesTitle") }}</p>
         <p class="rin-text" data-size="xs" data-tone="muted">
-          {{ t("emptyMessagesDesc", { address: props.selectedMailbox?.address ?? "" }) }}
+          {{ t("plugin.mailbox.emptyMessagesDesc", { address: props.selectedMailbox?.address ?? "" }) }}
         </p>
         <RinButton
           v-if="props.selectedMailbox"
@@ -205,7 +205,7 @@ const selectedCountLabel = computed(() =>
           @click="emit('copyAddress', props.selectedMailbox.address)"
         >
           <Copy :size="14" />
-          <span>{{ t("copyAddress") }}</span>
+          <span>{{ t("plugin.mailbox.copyAddress") }}</span>
         </RinButton>
       </div>
     </div>
@@ -233,7 +233,7 @@ const selectedCountLabel = computed(() =>
           :disabled="props.loading"
           @click="emit('loadMore')"
         >
-          {{ t("loadMore") }}
+          {{ t("plugin.mailbox.loadMore") }}
         </RinButton>
       </RinRow>
     </div>

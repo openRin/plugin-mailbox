@@ -35,30 +35,48 @@ const hasAnyCustomIcon = computed(() => props.mailboxes.some((m) => Boolean(m.ic
 
 const statusSummary = computed(() => {
   if (props.checkingRouting && !props.routingStatus) {
-    return { tone: "muted", label: t("statusChecking") };
+    return { tone: "muted", label: t("plugin.mailbox.statusChecking") };
   }
   const s = props.routingStatus?.state;
-  if (s === "connected") return { tone: "success", label: t("statusConnected") };
-  if (s === "mx_missing") return { tone: "danger", label: t("statusMxMissing") };
-  if (s === "no_worker_rule") return { tone: "danger", label: t("statusNoWorkerRule") };
-  if (s === "no_enabled_mailbox") return { tone: "warning", label: t("statusNoEnabledMailbox") };
-  if (s === "check_failed") return { tone: "warning", label: t("statusCheckFailed") };
-  return { tone: "warning", label: t("statusUnverified") };
+  if (s === "connected") return { tone: "success", label: t("plugin.mailbox.statusConnected") };
+  if (s === "mx_missing") return { tone: "danger", label: t("plugin.mailbox.statusMxMissing") };
+  if (s === "no_worker_rule")
+    return { tone: "danger", label: t("plugin.mailbox.statusNoWorkerRule") };
+  if (s === "no_enabled_mailbox")
+    return { tone: "warning", label: t("plugin.mailbox.statusNoEnabledMailbox") };
+  if (s === "check_failed")
+    return { tone: "warning", label: t("plugin.mailbox.statusCheckFailed") };
+  return { tone: "warning", label: t("plugin.mailbox.statusUnverified") };
 });
 
 function getMailboxMenuItems(mb: MailboxSummaryDTO): RinDropdownMenuItem[] {
   return [
-    { id: "copy", label: t("copyAddress"), icon: Copy, onSelect: () => emit("copy", mb.address) },
-    { id: "edit", label: t("editMailbox"), icon: Pencil, onSelect: () => emit("edit", mb) },
-    { id: "style", label: t("customizeStyle"), icon: Palette, onSelect: () => emit("edit", mb) },
+    {
+      id: "copy",
+      label: t("plugin.mailbox.copyAddress"),
+      icon: Copy,
+      onSelect: () => emit("copy", mb.address),
+    },
+    {
+      id: "edit",
+      label: t("plugin.mailbox.editMailbox"),
+      icon: Pencil,
+      onSelect: () => emit("edit", mb),
+    },
+    {
+      id: "style",
+      label: t("plugin.mailbox.customizeStyle"),
+      icon: Palette,
+      onSelect: () => emit("edit", mb),
+    },
     {
       id: "toggle",
-      label: mb.enabled ? t("disableMailbox") : t("enableMailbox"),
+      label: mb.enabled ? t("plugin.mailbox.disableMailbox") : t("plugin.mailbox.enableMailbox"),
       onSelect: () => emit("toggleEnabled", mb),
     },
     {
       id: "delete",
-      label: t("deleteMailbox"),
+      label: t("plugin.mailbox.deleteMailbox"),
       icon: Trash2,
       tone: "danger",
       onSelect: () => emit("delete", mb),
@@ -72,7 +90,7 @@ function getMailboxMenuItems(mb: MailboxSummaryDTO): RinDropdownMenuItem[] {
     <div class="mailbox-pane-header">
       <RinRow :gap="2" align="center">
         <span class="rin-text" data-size="xs" data-weight="semibold" data-tone="muted">
-          {{ t("mailboxesHeading") }}
+          {{ t("plugin.mailbox.mailboxesHeading") }}
         </span>
         <span
           v-if="props.mailboxes.length > 0"
@@ -89,8 +107,8 @@ function getMailboxMenuItems(mb: MailboxSummaryDTO): RinDropdownMenuItem[] {
           size="sm"
           variant="ghost"
           class="mailbox-mobile-guide-btn"
-          :title="t('setupGuide')"
-          :aria-label="t('setupGuide')"
+          :title="t('plugin.mailbox.setupGuide')"
+          :aria-label="t('plugin.mailbox.setupGuide')"
           @click="emit('openGuide')"
         >
           <BookOpen :size="14" />
@@ -99,8 +117,8 @@ function getMailboxMenuItems(mb: MailboxSummaryDTO): RinDropdownMenuItem[] {
           type="button"
           size="sm"
           variant="ghost"
-          :title="t('newMailbox')"
-          :aria-label="t('newMailbox')"
+          :title="t('plugin.mailbox.newMailbox')"
+          :aria-label="t('plugin.mailbox.newMailbox')"
           @click="emit('create')"
         >
           <Plus :size="14" />
@@ -137,11 +155,11 @@ function getMailboxMenuItems(mb: MailboxSummaryDTO): RinDropdownMenuItem[] {
           <div class="mailbox-account-main">
             <span class="mailbox-account-addr">{{ mb.address }}</span>
             <span class="mailbox-account-sub">
-              {{ mb.label || t("messageCount", { count: mb.totalCount }) }}
+              {{ mb.label || t("plugin.mailbox.messageCount", { count: mb.totalCount }) }}
             </span>
           </div>
 
-          <RinBadge v-if="!mb.enabled" tone="warning">{{ t("paused") }}</RinBadge>
+          <RinBadge v-if="!mb.enabled" tone="warning">{{ t("plugin.mailbox.paused") }}</RinBadge>
           <RinBadge v-else-if="mb.unreadCount > 0" tone="accent">{{ mb.unreadCount > 99 ? "99+" : mb.unreadCount }}</RinBadge>
         </button>
 

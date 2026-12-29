@@ -82,19 +82,19 @@ const {
       <div class="mailbox-flat-empty">
         <Mail :size="28" class="mailbox-flat-empty-icon" />
         <h2 class="rin-text" data-size="md" data-weight="semibold" style="margin: 0">
-          {{ t("emptyMailboxesTitle") }}
+          {{ t("plugin.mailbox.emptyMailboxesTitle") }}
         </h2>
         <p class="rin-text" data-size="xs" data-tone="muted">
-          {{ t("emptyMailboxesDesc") }}
+          {{ t("plugin.mailbox.emptyMailboxesDesc") }}
         </p>
         <RinRow :gap="2" align="center" wrap justify="center">
           <RinButton type="button" size="sm" variant="primary" @click="openCreateDialog">
             <Plus :size="14" />
-            <span>{{ t("createFirstMailbox") }}</span>
+            <span>{{ t("plugin.mailbox.createFirstMailbox") }}</span>
           </RinButton>
           <RinButton type="button" size="sm" variant="secondary" @click="guideOpen = true">
             <BookOpen :size="14" />
-            <span>{{ t("setupGuide") }}</span>
+            <span>{{ t("plugin.mailbox.setupGuide") }}</span>
           </RinButton>
         </RinRow>
       </div>

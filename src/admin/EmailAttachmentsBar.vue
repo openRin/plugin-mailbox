@@ -38,8 +38,8 @@ const fileAttachments = computed(() =>
         <button
           type="button"
           class="mailbox-att-thumb-btn"
-          :title="t('previewImage')"
-          :aria-label="`${t('previewImage')}: ${att.filename}`"
+          :title="t('plugin.mailbox.previewImage')"
+          :aria-label="`${t('plugin.mailbox.previewImage')}: ${att.filename}`"
           @click="previewImage = att"
         >
           <img
@@ -55,8 +55,8 @@ const fileAttachments = computed(() =>
             :href="mailboxApi.getAttachmentUrl(props.messageId, att.id!, 'download')"
             :download="att.filename"
             class="mailbox-att-dl-link"
-            :title="t('downloadAttachment')"
-            :aria-label="`${t('downloadAttachment')}: ${att.filename}`"
+            :title="t('plugin.mailbox.downloadAttachment')"
+            :aria-label="`${t('plugin.mailbox.downloadAttachment')}: ${att.filename}`"
           >
             <Download :size="13" />
           </a>
@@ -71,7 +71,7 @@ const fileAttachments = computed(() =>
           :href="mailboxApi.getAttachmentUrl(props.messageId, att.id, 'download')"
           :download="att.filename"
           class="mailbox-att-chip"
-          :title="t('downloadAttachment')"
+          :title="t('plugin.mailbox.downloadAttachment')"
         >
           <Paperclip :size="13" />
           <span class="mailbox-att-name">{{ att.filename }}</span>
@@ -82,7 +82,7 @@ const fileAttachments = computed(() =>
           v-else
           class="mailbox-att-chip"
           data-disabled="true"
-          :title="t('attachmentUnavailable')"
+          :title="t('plugin.mailbox.attachmentUnavailable')"
         >
           <Paperclip :size="13" />
           <span class="mailbox-att-name">{{ att.filename }}</span>
@@ -114,7 +114,7 @@ const fileAttachments = computed(() =>
             class="mailbox-lightbox-dl"
           >
             <Download :size="14" />
-            <span>{{ t("downloadAttachment") }}</span>
+            <span>{{ t("plugin.mailbox.downloadAttachment") }}</span>
           </a>
         </RinRow>
       </RinColumn>

@@ -1,10 +1,11 @@
 import type { RinD1Database } from "@openrin/contracts";
+import { isD1ReadOnlyOrQuotaError } from "@openrin/server/errors";
 
 const MISSING_SCHEMA_RE = /no such table|no such column/i;
 const PERMANENT_D1_ERROR_RE =
-  /syntax error|UNIQUE constraint|FOREIGN KEY constraint|NOT NULL constraint|CHECK constraint|no such table|no such column/i;
+  /syntax error|UNIQUE constraint|FOREIGN KEY constraint|NOT NULL constraint|CHECK constraint|no such table|no such column|daily row.*limit|exceeded.*(?:quota|limit)|storage limit|free tier|attempt to write a readonly database|SQLITE_READONLY|database is read-only/i;
 const TRANSIENT_D1_ERROR_RE =
-  /D1_ERROR.*(?:overload|busy|locked|timeout|reset|internal|exceeded|too many|try again)|SQLITE_BUSY|SQLITE_LOCKED|network connection lost|internal error/i;
+  /D1_ERROR.*(?:overload|busy|locked|timeout|reset|internal|too many|try again)|SQLITE_BUSY|SQLITE_LOCKED|network connection lost|internal error/i;
 
 function extractErrorMessage(err: unknown): string {
   if (err instanceof Error) {
@@ -21,6 +22,7 @@ export function isMissingSchemaError(err: unknown): boolean {
 }
 
 export function isTransientD1Error(err: unknown): boolean {
+  if (isD1ReadOnlyOrQuotaError(err)) return false;
   const message = extractErrorMessage(err);
   if (PERMANENT_D1_ERROR_RE.test(message)) return false;
   return TRANSIENT_D1_ERROR_RE.test(message);

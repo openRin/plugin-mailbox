@@ -20,13 +20,13 @@ export function resolveMailboxLocaleCode(raw: string): MailboxLocaleCode {
 export async function loadMailboxDict(locale: string): Promise<MailboxDictionary> {
   switch (resolveMailboxLocaleCode(locale)) {
     case "zh-TW":
-      return (await import("./locales/zh-tw.ts")).MAILBOX_ZH_TW;
+      return (await import("../i18n/dictionaries/zh-TW.ts")).mailboxZhTW.plugin.mailbox;
     case "en":
-      return (await import("./locales/en.ts")).MAILBOX_EN;
+      return (await import("../i18n/dictionaries/en.ts")).mailboxEn.plugin.mailbox;
     case "ja":
-      return (await import("./locales/ja.ts")).MAILBOX_JA;
+      return (await import("../i18n/dictionaries/ja.ts")).mailboxJa.plugin.mailbox;
     default:
-      return (await import("./locales/zh-cn.ts")).MAILBOX_ZH_CN;
+      return (await import("../i18n/dictionaries/zh-CN.ts")).mailboxZhCN.plugin.mailbox;
   }
 }
 

@@ -1,7 +1,12 @@
-import { MAILBOX_EN } from "./locales/en.ts";
-import { MAILBOX_JA } from "./locales/ja.ts";
-import { MAILBOX_ZH_CN } from "./locales/zh-cn.ts";
-import { MAILBOX_ZH_TW } from "./locales/zh-tw.ts";
+import { mailboxEn } from "../i18n/dictionaries/en.ts";
+import { mailboxJa } from "../i18n/dictionaries/ja.ts";
+import { mailboxZhCN } from "../i18n/dictionaries/zh-CN.ts";
+import { mailboxZhTW } from "../i18n/dictionaries/zh-TW.ts";
+
+const MAILBOX_EN = mailboxEn.plugin.mailbox;
+const MAILBOX_ZH_CN = mailboxZhCN.plugin.mailbox;
+const MAILBOX_ZH_TW = mailboxZhTW.plugin.mailbox;
+const MAILBOX_JA = mailboxJa.plugin.mailbox;
 
 export type MailboxShortKey = keyof typeof MAILBOX_EN;
 export type MailboxKey = MailboxShortKey | `plugin.mailbox.${MailboxShortKey}`;
@@ -23,10 +28,10 @@ type _AssertZhTwParity = AssertTrue<ExactKeyParity<typeof MAILBOX_EN, typeof MAI
 type _AssertJaParity = AssertTrue<ExactKeyParity<typeof MAILBOX_EN, typeof MAILBOX_JA>>;
 
 export const MAILBOX_MESSAGES = {
-  "zh-CN": { plugin: { mailbox: MAILBOX_ZH_CN } },
-  "zh-TW": { plugin: { mailbox: MAILBOX_ZH_TW } },
-  en: { plugin: { mailbox: MAILBOX_EN } },
-  ja: { plugin: { mailbox: MAILBOX_JA } },
+  "zh-CN": mailboxZhCN,
+  "zh-TW": mailboxZhTW,
+  en: mailboxEn,
+  ja: mailboxJa,
 } as const satisfies Record<
   "zh-CN" | "zh-TW" | "en" | "ja",
   { readonly plugin: { readonly mailbox: Record<MailboxShortKey, string> } }
